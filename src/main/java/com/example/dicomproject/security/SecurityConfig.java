@@ -48,7 +48,7 @@ public class SecurityConfig {
         CorsConfiguration cfg = new CorsConfiguration();
 
         // 프론트 오리진만 명시 (여러 개면 콤마 추가)
-        cfg.setAllowedOriginPatterns(List.of("http://localhost:3000", "http://210.94.241.40:3000"));
+        cfg.setAllowedOriginPatterns(List.of("http://localhost:3000", "http://210.94.241.38:3000","http://210.94.241.40:3000","http://210.94.241.5:3000"));
 
         cfg.setAllowedMethods(List.of("GET","POST","PUT","DELETE","PATCH","OPTIONS"));
         cfg.setAllowedHeaders(List.of("*"));
