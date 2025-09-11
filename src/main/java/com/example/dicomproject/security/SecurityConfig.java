@@ -81,6 +81,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST,"/api/auth/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/dicom/instances/**","/api/dicom/studies/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/dicom/query/**").permitAll()
+                        .requestMatchers("/internal/audit").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(SWAGGER_WHITELIST).permitAll()
                         .anyRequest().authenticated()

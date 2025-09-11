@@ -3,6 +3,9 @@ package com.example.dicomproject.dicomrepo.controller;
 
 import com.example.dicomproject.config.SmbStorage;
 import com.example.dicomproject.dicomrepo.repository.StudyRepository;
+import com.example.dicomproject.userrepo.aop.Audited;
+import com.example.dicomproject.userrepo.enums.AuditAction;
+import com.example.dicomproject.userrepo.enums.ResourceType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,7 +21,11 @@ public class DicomAdminController {
 
     private final StudyRepository studyRepo;
     private final SmbStorage smb;
-
+    @Audited(
+            action = AuditAction.OTHER,
+            resourceType = ResourceType.OTHER,
+            resourceIdExpression =  "null"
+    )
     @GetMapping("/health")
     public ResponseEntity<?> health() {
         try {

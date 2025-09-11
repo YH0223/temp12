@@ -8,6 +8,9 @@ import com.example.dicomproject.dicomrepo.dto.SeriesSummaryDto;
 import com.example.dicomproject.dicomrepo.repository.ImageRepository;
 import com.example.dicomproject.dicomrepo.repository.SeriesRepository;
 import com.example.dicomproject.dicomrepo.service.DicomService;
+import com.example.dicomproject.userrepo.aop.Audited;
+import com.example.dicomproject.userrepo.enums.AuditAction;
+import com.example.dicomproject.userrepo.enums.ResourceType;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
@@ -62,7 +65,11 @@ public class DicomStreamController {
             String modality,
             String fileUrl
     ){}
-
+    @Audited(
+            action = AuditAction.DOWNLOAD,
+            resourceType = ResourceType.SERIES,
+            resourceIdExpression = "#studyKey"
+    )
     @GetMapping(value = "/studies/{studyKey}/manifest", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> studyManifestTree(@PathVariable long studyKey) {
         // 0) 존재 검증(선택) - 존재하지 않으면 404
@@ -144,7 +151,11 @@ public class DicomStreamController {
 
     // 유틸
     private static <T> T firstNonNull(T a, T b) { return a != null ? a : b; }
-
+    @Audited(
+            action = AuditAction.DOWNLOAD,
+            resourceType = ResourceType.DICOM_STUDY,
+            resourceIdExpression = "#sopUid"
+    )
     @GetMapping(value = "/instances/{sopUid:.+}/file", produces = "application/dicom")
     public ResponseEntity<byte[]> streamDicom(
             @PathVariable String sopUid,

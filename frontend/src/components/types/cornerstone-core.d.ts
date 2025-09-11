@@ -39,55 +39,24 @@ declare module "cornerstone-core" {
         voiLUT?: any;
     }
 
-    export function enable(element: HTMLElement): void;
-    export function disable(element: HTMLElement): void;
-    export function displayImage(element: HTMLElement, image: Image, viewport?: Partial<Viewport>): void;
-    export function loadImage(imageId: string): Promise<Image>;
-    export function loadAndCacheImage(imageId: string): Promise<Image>;
-    export function registerImageLoader(scheme: string, imageLoader: Function): void;
-    export function getViewport(element: HTMLElement): Viewport;
-    export function setViewport(element: HTMLElement, viewport: Partial<Viewport>): void;
-    export function resize(element: HTMLElement, forcedResize?: boolean): void;
-    export function reset(element: HTMLElement): void;
-    export function invalidate(element: HTMLElement): void;
-    export function draw(element: HTMLElement): void;
-    export function getImage(element: HTMLElement): Image | undefined;
-    export function getEnabledElement(element: HTMLElement): EnabledElement;
-}
 
-declare module "cornerstone-tools" {
-    export function init(): void;
-    export function addTool(tool: any): void;
-    export function setToolActive(toolName: string, options?: any): void;
-    export function setToolPassive(toolName: string): void;
-    export function setToolEnabled(toolName: string): void;
-    export function setToolDisabled(toolName: string): void;
-    
-    export const ZoomTool: any;
-    export const PanTool: any;
-    export const WindowLevelTool: any;
-    export const RotateTool: any;
-    export const LengthTool: any;
-    export const RectangleRoiTool: any;
-    export const CircleRoiTool: any;
-    export const AngleTool: any;
-}
+    const cornerstone: {
+        enable: typeof enable;
+        disable: typeof disable;
+        displayImage: typeof displayImage;
+        loadImage: typeof loadImage;
+        loadAndCacheImage: typeof loadAndCacheImage;
+        registerImageLoader: typeof registerImageLoader;
+        getViewport: typeof getViewport;
+        setViewport: typeof setViewport;
+        resize: typeof resize;
+        reset: typeof reset;
+        invalidate: typeof invalidate;
+        draw: typeof draw;
+        getImage: typeof getImage;
+        getEnabledElement: typeof getEnabledElement;
+        getEnabledElements?: typeof getEnabledElements;
+    };
 
-declare module "cornerstone-wado-image-loader" {
-    export const external: {
-        cornerstone: any;
-        dicomParser: any;
-    };
-    
-    export const wadouri: {
-        loadImage: (imageId: string) => Promise<any>;
-    };
-    
-    export const wadors: {
-        loadImage: (imageId: string) => Promise<any>;
-    };
-}
-
-declare module "dicom-parser" {
-    export function parseDicom(byteArray: Uint8Array): any;
+    export = cornerstone; // ← import * as cornerstone ... 과 호환
 }

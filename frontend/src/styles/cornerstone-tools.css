@@ -1,0 +1,23 @@
+/* 툴 핸들 (ROI, 길이 측정점) */
+.cornerstone-tools-handle {
+    border: 1px solid #fff;
+    background-color: rgba(255, 255, 255, 0.2);
+    border-radius: 50%;
+    width: 6px;
+    height: 6px;
+    position: absolute;
+}
+
+/* 선택된 핸들 강조 */
+.cornerstone-tools-handle.selected {
+    background-color: #0f0;
+}
+
+/* 선/ROI 라벨 텍스트 */
+.cornerstone-tools-textBox {
+    color: #fff;
+    font-size: 12px;
+    background: rgba(0, 0, 0, 0.6);
+    padding: 2px 4px;
+    border-radius: 2px;
+}

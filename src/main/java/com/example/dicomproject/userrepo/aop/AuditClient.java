@@ -1,27 +1,39 @@
 package com.example.dicomproject.userrepo.aop;
 
+import com.example.dicomproject.auth.JwtService;
 import com.example.dicomproject.userrepo.dto.AuditLogDto;
+import com.example.dicomproject.userrepo.entity.AuditLog;
 import com.example.dicomproject.userrepo.enums.AuditAction;
+import com.example.dicomproject.userrepo.enums.AuditResult;
 import com.example.dicomproject.userrepo.enums.ResourceType;
+import com.example.dicomproject.userrepo.repository.AuditLogRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestTemplate;
-
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.slf4j.MDC;
+
+import java.time.Instant;
+import java.time.LocalDateTime;
+
 
 
 @Component
 @RequiredArgsConstructor
 public class AuditClient {
-    private final RestTemplate restTemplate;
 
-    @Value("http://userrepo:8080/internal/audit") // 예: http://userrepo:8080/internal/audit
-    String ingestUrl;
-
+    private final AuditLogRepository auditLogRepository;
+    private final JwtService jwtService;
     /**
-     * 공통 로깅 메서드: Aspect에서 이걸 호출하세요.
+     * 공통 로깅 메서드: Aspect에서 호출
+     * REQUIRES_NEW: 본 트랜잭션과 분리해 감사로그는 가능하면 남기기
      */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void log(
             String username,
             AuditAction action,
@@ -33,49 +45,39 @@ public class AuditClient {
             String userAgent,
             int latencyMs
     ) {
-        // MDC에 http 정보가 있으면 보강
+        // MDC에서 보강
         String httpMethod = safe(MDC.get("httpMethod"));
         String httpPath   = safe(MDC.get("httpPath"));
-        String actionStr = action != null ? action.name() : null;
-        String resourceTypeStr = resourceType != null ? resourceType.name() : null;
 
-        AuditLogDto dto = new AuditLogDto(
-                null,                  // eventTimeIso (수신측에서 now 처리 가능)
-                null,                  // userId (필요 시 채우기)
-                username,
-                actionStr,
-                resourceTypeStr,
-                resourceId,
-                success ? "SUCCESS" : "FAILURE",
-                httpMethod,
-                httpPath,
-                clientIp,
-                userAgent,
-                requestId,
-                requestId,            // correlationId = requestId 재사용
-                latencyMs,
-                null,                 // detail
-                "dicomrepo"
-        );
+
+// 이제 익명이면 null로 남고, 실제 사용자면 username 세팅됨
+
+        AuditLog log = new AuditLog();
+        log.setEventTime(LocalDateTime.now());
+        log.setUserId(null); // 필요하면 채우세요
+        log.setUsername(username);
+        log.setAction(action != null ? AuditAction.valueOf(action.name()) : null);
+        log.setResourceType(resourceType != null ? ResourceType.valueOf(resourceType.name()) : null);
+        log.setResourceId(resourceId);
+        log.setResult(AuditResult.valueOf(success ? "SUCCESS" : "FAILURE"));
+        log.setHttpMethod(httpMethod);
+        log.setHttpPath(httpPath);
+        log.setClientIp(safe(clientIp));
+        log.setUserAgent(safe(userAgent));
+        log.setRequestId(safe(requestId));
+        log.setCorrelationId(safe(requestId)); // 동일값 재사용
+        log.setLatencyMs(latencyMs);
+        log.setDetail(null);                   // 필요 시 예외/추가정보
+        log.setServiceName("dicomrepo");
 
         try {
-            restTemplate.postForEntity(ingestUrl, dto, Void.class);
-        } catch (Exception e) {
-            // 본 요청 흐름을 막지 않기 위해 예외 삼킵니다. 필요 시 warn 로그만 남기세요.
-            // log.warn("audit send failed", e);
+            auditLogRepository.save(log);      // ★ 엔티티 저장
+        } catch (Exception ignore) {
+            // 감사로그 실패로 본요청 막지 않음. 필요시 warn 로그만.
         }
     }
 
-    /**
-     * 기존 호출부와 호환을 위해 유지. 내부적으로 공통 log(...)로 위임.
-
-
-
-    public void logStudyView(String username, String studyUid, boolean success,
-                             String requestId, String ip, String ua) {
-        log(username, "VIEW_STUDY", "DICOM_STUDY", studyUid, success, requestId, ip, ua, 0);
+    private String safe(String s) {
+        return (s == null || s.isBlank()) ? null : s;
     }
-    */
-
-    private String safe(String s) { return (s == null || s.isBlank()) ? null : s; }
 }

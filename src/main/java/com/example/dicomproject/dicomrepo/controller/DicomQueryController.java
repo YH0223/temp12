@@ -3,6 +3,9 @@ package com.example.dicomproject.dicomrepo.controller;
 
 import com.example.dicomproject.dicomrepo.dto.*;
 import com.example.dicomproject.dicomrepo.service.DicomService;
+import com.example.dicomproject.userrepo.aop.Audited;
+import com.example.dicomproject.userrepo.enums.AuditAction;
+import com.example.dicomproject.userrepo.enums.ResourceType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -16,7 +19,11 @@ import java.util.List;
 public class DicomQueryController {
 
     private final DicomService dicom;
-
+    @Audited(
+            action = AuditAction.VIEW_STUDY,
+            resourceType = ResourceType.DICOM_STUDY,
+            resourceIdExpression = "null"
+    )
     @GetMapping("/query")
     public Page<StudySummaryDto> searchStudies(
             @RequestParam(required = false) String pid,
@@ -39,17 +46,31 @@ public class DicomQueryController {
                 PageRequest.of(page, size)
         );
     }
-
+    @Audited(
+            action = AuditAction.VIEW_STUDY,
+            resourceType = ResourceType.SERIES,
+            resourceIdExpression = "#studyUid"
+    )
     @GetMapping("/query/{studyUid}/series")
     public List<SeriesSummaryDto> listSeries(@PathVariable String studyUid) {
         return dicom.listSeries(studyUid);
     }
 
+    @Audited(
+            action = AuditAction.VIEW_STUDY,
+            resourceType = ResourceType.INSTANCE,
+            resourceIdExpression = "#seriesUid"
+    )
     @GetMapping("/query/{seriesUid}/instances")
     public List<ImageSummaryDto> listInstances(@PathVariable String seriesUid) {
         return dicom.listInstances(seriesUid);
     }
 
+    @Audited(
+            action = AuditAction.VIEW_STUDY,
+            resourceType = ResourceType.OTHER,
+            resourceIdExpression = "#sopUid"
+    )
     @GetMapping("/instances/{sopUid}/meta")
     public ImageMetaDto getInstanceMeta(@PathVariable String sopUid) {
         return dicom.getInstanceMeta(sopUid);

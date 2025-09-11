@@ -1,9 +1,15 @@
 'use client';
-
+import '@/styles/cornerstone-tools.css';
 import React, { useEffect, useMemo, useRef } from 'react';
-import { setupCornerstone, getCornerstone } from '@/lib/cornerstone/setup';
+import { setupCornerstone, getCornerstone,getCornerstoneTools  } from '@/lib/cornerstone/setup';
 
+// 외부 의존성도 import
+
+import Hammer from 'hammerjs';
 type WheelMode = 'slice' | 'stack' | 'zoom' | 'mixed';
+
+let __toolsInited = false;
+
 
 interface Props {
     imageIds: string[];
@@ -138,11 +144,43 @@ export const CornerstoneViewport: React.FC<Props> = ({
                 await setupCornerstone();
                 cs = await getCornerstone();
                 if (!alive) return;
-
                 try { cs.disable(el); } catch {}
+                // CornerstoneViewport 내부, enable 직후
                 cs.enable(el);
+                const safeIdx = Math.min(Math.max(0, index ?? 0), imageIds.length - 1);
+                // ★ stack 상태 부여 (툴/스크롤/오버레이가 이 상태를 참조)
+                const tools = getCornerstoneTools();
+                tools.addStackStateManager(el, ['stack']);
+                tools.addToolState(el, 'stack', { imageIds, currentImageIdIndex: safeIdx });
 
-                const safeIdx = Math.min(Math.max(0, index), imageIds.length - 1);
+                // ★ 이 요소(el)에 툴 사용 가능 + 마우스 버튼 바인딩
+                // v3 API: setToolActiveForElement 권장 (요소 단위)
+                tools.setToolEnabledForElement?.(el, 'Length');
+                tools.setToolEnabledForElement?.(el, 'Angle');
+                tools.setToolEnabledForElement?.(el, 'RectangleRoi');
+                tools.setToolEnabledForElement?.(el, 'Pan');
+                tools.setToolEnabledForElement?.(el, 'Zoom');
+                tools.setToolEnabledForElement?.(el, 'StackScroll');
+
+                tools.setToolActiveForElement?.(el, 'Length', { mouseButtonMask: 1 }); // 좌
+                tools.setToolActiveForElement?.(el, 'Zoom',   { mouseButtonMask: 2 }); // 휠버튼
+                tools.setToolActiveForElement?.(el, 'Pan',    { mouseButtonMask: 4 }); // 우
+                // 휠 스크롤(슬라이스)
+                tools.setToolActiveForElement?.(el, 'StackScroll', {});
+
+                // (fallback: 구버전 호환)
+                if (!tools.setToolEnabledForElement) {
+                    tools.setToolEnabled?.('Length'); tools.setToolEnabled?.('Angle');
+                    tools.setToolEnabled?.('RectangleRoi'); tools.setToolEnabled?.('Pan');
+                    tools.setToolEnabled?.('Zoom'); tools.setToolEnabled?.('StackScroll');
+                    tools.setToolActive?.('Length', { mouseButtonMask: 1 });
+                    tools.setToolActive?.('Zoom',   { mouseButtonMask: 2 });
+                    tools.setToolActive?.('Pan',    { mouseButtonMask: 4 });
+                    tools.setToolActive?.('StackScroll', {});
+                }
+
+
+
                 const imgId = imageIds[safeIdx];
                 const image = await cs.loadAndCacheImage(imgId);
                 if (!alive) return;

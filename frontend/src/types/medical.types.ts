@@ -4,17 +4,18 @@
 
 // 환자 정보
 export interface Patient {
-    id: string; // 여기서는 studyUid를 사용하거나, pid+pname 등으로 고유하게 조합 가능
-    patientId: string; // pid
-    patientName: string; // pname
-    studyKey?: number;
-    modality: ModalityType;
-      studyDescription: string;
-      images: string[]; // DICOM 이미지 경로
-      birthDate?: string;
-      bodyPart: string;
-      studyInstanceUID?: string;
-      seriesInstanceUID?: string;
+  id: string;
+  name: string;
+  age: number;
+  gender: 'M' | 'F';
+  studyDate: string;
+  modality: ModalityType;
+  studyDescription: string;
+  images: string[]; // DICOM 이미지 경로
+  birthDate?: string;
+  patientId?: string;
+  studyInstanceUID?: string;
+  seriesInstanceUID?: string;
 }
 
 // 의료 영상 모달리티 타입
@@ -197,36 +198,4 @@ export interface User {
   permissions: Permission[];
   lastLogin?: string;
   isActive: boolean;
-}
-// 백엔드의 StudySummaryDto에 맞춰 정의
-export interface StudySummaryDto {
-    studyKey: number;
-    studyUid: string;
-    studyDate: string;  // "YYYYMMDD"
-    studyTime: string;  // "HHmmss"
-    studyDesc?: string;
-    modality: ModalityType;
-    bodyPart?: string;
-    accessionNum?: string;
-    pid: string;         // 환자 ID
-    pname: string;       // 환자명
-}
-
-// 백엔드의 Page<T> 응답에 맞춰 정의
-export interface PagedResponse<T> {
-    content: T[];
-    totalPages: number;
-    totalElements: number;
-    number: number; // 현재 페이지 번호 (0-based)
-    size: number;   // 페이지당 아이템 수
-    first: boolean;
-    last: boolean;
-    // 기타 페이징 정보 (필요시 추가)
-}
-
-export interface AuthResponse {
-    accessToken: string
-    refreshToken: string
-    username: string
-    displayName: string
 }

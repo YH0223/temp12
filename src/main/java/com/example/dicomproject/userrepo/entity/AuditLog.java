@@ -5,6 +5,7 @@ import com.example.dicomproject.userrepo.enums.AuditResult;
 import com.example.dicomproject.userrepo.enums.ResourceType;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.LocalDateTime;
 
@@ -59,6 +60,8 @@ public class AuditLog {
     @Column(nullable=false, length=64)
     private String serviceName;
 
-    @Column(nullable=false)
+
+    @CreationTimestamp
+    @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 }

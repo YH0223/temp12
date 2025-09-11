@@ -11,11 +11,14 @@ import { Separator } from '@/components/ui/separator';
 import { ArrowLeft, ZoomIn, ZoomOut, Eye, Play, Pause, RotateCcw, RotateCw } from 'lucide-react';
 import { CornerstoneViewport } from '@/components/viewer/CornerstoneViewport';
 import { usePrefetchCornerstone } from '@/hooks/usePreFetchCornerStone';
+import { getCornerstone,getCornerstoneTools} from '@/lib/cornerstone/setup';
+
 
 interface ViewerPageProps {
     studyKey: number;
 }
 type WheelMode = 'stack' | 'zoom' | 'mixed';
+type ViewportState = { seriesIndex: number | null; imageIndex: number };
 // 기본 WL/WW 프리셋
 const WL_PRESETS: Record<string, { wc: number; ww: number }> = {
     'Soft Tissue': { wc: 40, ww: 400 },
@@ -62,13 +65,113 @@ export function ViewerPage({ studyKey }: ViewerPageProps) {
     const rafRef = useRef<number | null>(null);
     const lastTimeRef = useRef(0);
 
-    // Study 로드 시 첫 시리즈 자동 선택
+    //멀티뷰포트 관련
+    const [layout, setLayout] = useState<{ rows: number; cols: number }>({ rows: 1, cols: 1 });
+    const [activeViewport, setActiveViewport] = useState(0); // 시리즈 할당 대상 타일
+    const viewportCount = layout.rows * layout.cols;    // Study 로드 시 첫 시리즈 자동 선택
+
+
+    const [viewports, setViewports] = useState<ViewportState[]>([{ seriesIndex: null, imageIndex: 0 }]);
+
+    // ▼ 추가: 시리즈별 imageIds 캐시
+    const seriesImageIds = useMemo(() => {
+        const map = new Map<number, string[]>();
+        (manifest?.series ?? []).forEach((s, i) => {
+            const ids = (s.instances ?? [])
+                .map(inst => inst.fileUrl)
+                .filter((u): u is string => !!u)
+                .map(u => `wadouri:${u}`);
+            map.set(i, ids);
+        });
+        return map;
+    }, [manifest]);
+
+    // 좌클릭에 바인딩할 활성 툴 변경
+    const setActiveTool = async (toolName: 'Length'|'Angle'|'RectangleRoi') => {
+        const cs: any = await getCornerstone();
+        const tools: any = getCornerstoneTools();
+        const enabled = cs.getEnabledElements?.() ?? [];
+        console.log('[tools]', !!tools, Object.keys(tools ?? {}));
+        const setActiveForEl =
+            tools.setToolActiveForElement?.bind(tools) ??
+            ((el: any, name: string, opts?: any) => tools.setToolActive(name, { ...opts, element: el }));
+        const setPassiveForEl =
+            tools.setToolPassiveForElement?.bind(tools) ??
+            ((el: any, name: string) => tools.setToolPassive(name, { element: el }));
+
+        enabled.forEach(({ element }: any) => {
+            setActiveForEl(element, toolName, { mouseButtonMask: 1 });
+            setActiveForEl(element, 'Zoom',   { mouseButtonMask: 2 });
+            setActiveForEl(element, 'Pan',    { mouseButtonMask: 4 });
+            (['Length','Angle','RectangleRoi'] as const).forEach(n => {
+                if (n !== toolName) setPassiveForEl(element, n);
+            });
+        });
+
+    };
+
+    const clearAllAnnotations = async () => {
+        const cs: any = await getCornerstone();
+        const tools: any = getCornerstoneTools();
+        const enabled = cs.getEnabledElements?.() ?? [];
+        enabled.forEach(({ element }: any) => {
+            tools.clearToolState?.(element, 'Length');
+            tools.clearToolState?.(element, 'Angle');
+            tools.clearToolState?.(element, 'RectangleRoi');
+            cs.updateImage?.(element);
+        });
+    };
+
     useEffect(() => {
         if (manifest && manifest.series.length > 0 && selectedSeriesIndex == null) {
             setSelectedSeriesIndex(0);
             setCurrentImageIndex(0);
         }
     }, [manifest, selectedSeriesIndex]);
+    // ▼ 추가: 레이아웃이 바뀌면 viewports 길이를 맞춤
+    useEffect(() => {
+        setViewports(prev => {
+            const next = Array.from({ length: viewportCount }, (_, i) => prev[i] ?? { seriesIndex: selectedSeriesIndex ?? 0, imageIndex: i });
+            return next;
+        });
+    }, [viewportCount, selectedSeriesIndex]);
+
+    // ▼ 추가: 현재 선택된 시리즈 기준으로 연속 슬라이스 채우기(초기 UX)
+    useEffect(() => {
+        if (selectedSeriesIndex == null) return;
+        const ids = seriesImageIds.get(selectedSeriesIndex) ?? [];
+        if (ids.length === 0) return;
+        setViewports(Array.from({ length: viewportCount }, (_, i) => ({
+            seriesIndex: selectedSeriesIndex,
+            imageIndex: Math.min(currentImageIndex + i, Math.max(0, ids.length - 1)),
+        })));
+        setActiveViewport(0);
+    }, [selectedSeriesIndex, currentImageIndex, viewportCount, seriesImageIds]);
+
+    // ▼ 추가: 시리즈 카드를 클릭하면 "활성 타일"에 할당
+    const assignSeriesToActiveViewport = (seriesIdx: number) => {
+        const ids = seriesImageIds.get(seriesIdx) ?? [];
+        setViewports(vps => {
+            const copy = [...vps];
+            const prevIdx = copy[activeViewport]?.imageIndex ?? 0;
+            copy[activeViewport] = {
+                seriesIndex: seriesIdx,
+                imageIndex: Math.min(prevIdx, Math.max(0, ids.length - 1)),
+            };
+            return copy;
+        });
+    };
+    // ▼ 변경: 기존 handleSeriesSelect는 전체 초기화 용도로 유지(원하면 제거 가능)
+    const handleSeriesSelect = (idx: number) => {
+        // 선택만 바꾸고(연속 채우기 effect가 처리를 담당)
+        setSelectedSeriesIndex(idx);
+        setCurrentImageIndex(0);
+        setZoom(1);
+        setInvert(false);
+        setWindowCenter(40);
+        setWindowWidth(400);
+        setRotation(0);
+    };
 
     // 선택된 시리즈
     const selectedSeries =
@@ -85,16 +188,6 @@ export function ViewerPage({ studyKey }: ViewerPageProps) {
     // 인접 슬라이스 프리페치
     usePrefetchCornerstone(imageIds, currentImageIndex);
 
-    // 시리즈 선택 시 상태 초기화
-    const handleSeriesSelect = (idx: number) => {
-        setSelectedSeriesIndex(idx);
-        setCurrentImageIndex(0);
-        setZoom(1);
-        setInvert(false);
-        setWindowCenter(40);
-        setWindowWidth(400);
-        setRotation(0);
-    };
 
     // 슬라이스 이동
     const handleImageNavigation = (dir: 'prev' | 'next') => {
@@ -248,7 +341,7 @@ export function ViewerPage({ studyKey }: ViewerPageProps) {
                                             ? 'border-red-500 bg-red-900/20'
                                             : 'border-gray-600 hover:border-gray-500'
                                     }`}
-                                    onClick={() => handleSeriesSelect(idx)}
+                                    onClick={() => assignSeriesToActiveViewport(idx)}
                                 >
                                     <CardHeader className="pb-2">
                                         <CardTitle className="text-sm text-gray-200">
@@ -379,6 +472,31 @@ export function ViewerPage({ studyKey }: ViewerPageProps) {
                                     />
                                     Interpolation
                                 </label>
+                                <Separator orientation="vertical" className="h-6" />
+
+                                {/* Annotation/Measurement 툴 전환 */}
+                                <div className="flex items-center gap-1">
+                                    <Button variant="outline" size="sm" onClick={() => setActiveTool('Length')}>
+                                        Length
+                                    </Button>
+                                    <Button variant="outline" size="sm" onClick={() => setActiveTool('Angle')}>
+                                        Angle
+                                    </Button>
+                                    <Button variant="outline" size="sm" onClick={() => setActiveTool('RectangleRoi')}>
+                                        Rect ROI
+                                    </Button>
+                                    <Button variant="outline" size="sm" onClick={clearAllAnnotations} title="모든 뷰포트의 측정/ROI 삭제">
+                                        Clear
+                                    </Button>
+                                </div>
+
+                                {/* 뷰어 툴바 내부, Reset 버튼 근처에 추가 */}
+                                <div className="flex items-center gap-1 ml-2">
+                                    <Button variant="outline" size="sm" onClick={() => setLayout({ rows: 1, cols: 1 })}>1×1</Button>
+                                    <Button variant="outline" size="sm" onClick={() => setLayout({ rows: 1, cols: 2 })}>1×2</Button>
+                                    <Button variant="outline" size="sm" onClick={() => setLayout({ rows: 2, cols: 2 })}>2×2</Button>
+                                    <Button variant="outline" size="sm" onClick={() => setLayout({ rows: 3, cols: 3 })}>3×3</Button>
+                                </div>
                                 {/* 전체 리셋 */}
                                 <Button className="ml-2" variant="outline" size="sm" onClick={resetAll}>
                                     Reset
@@ -440,47 +558,67 @@ export function ViewerPage({ studyKey }: ViewerPageProps) {
 
                     {/* 이미지 표시 영역 */}
                     <div className="flex-1 bg-black relative overflow-hidden">
-                        {imageIds.length > 0 ? (
-                            <>
-                                {/* Cornerstone 단일 뷰포트: 모든 prop 적용 */}
-                                <CornerstoneViewport
-                                    imageIds={imageIds}
-                                    index={currentImageIndex}
-                                    onIndexChange={setCurrentImageIndex}
-                                    zoom={zoom}
-                                    invert={invert}
-                                    windowCenter={windowCenter}
-                                    windowWidth={windowWidth}
-                                    fitToWindow
-                                    enablePrefetch
-                                    wheelBehavior={wheelBehavior}
-                                    zoomStep={0.2}
-                                    minZoom={0.1}
-                                    maxZoom={5}
-                                    rotation={rotation as any}
-                                    interpolate={interpolate}   // ← 추가
-                                    className="w-full h-full"
-                                />
+                        {manifest.series.length > 0 ? (
+                            <div
+                                className="w-full h-full grid gap-[2px] bg-gray-800"
+                                style={{
+                                    gridTemplateColumns: `repeat(${layout.cols}, minmax(0, 1fr))`,
+                                    gridTemplateRows: `repeat(${layout.rows}, minmax(0, 1fr))`,
+                                }}
+                                onContextMenu={(e) => e.preventDefault()}  // ← 선택
+                            >
+                                {Array.from({ length: viewportCount }).map((_, i) => {
+                                    const vp = viewports[i];
+                                    const sIdx = vp?.seriesIndex ?? selectedSeriesIndex ?? 0;
+                                    const ids = seriesImageIds.get(sIdx) ?? [];
 
-                                {/* 좌상단 오버레이 */}
-                                {annotations && (
-                                    <div className="absolute left-2 top-2 text-xs bg-black/50 text-gray-100 px-2 py-1 rounded">
-                                        {overlayText}
-                                    </div>
-                                )}
+                                    return (
+                                        <div
+                                            key={`viewport-${i}`}
+                                            className={`relative ${activeViewport === i ? 'ring-2 ring-red-500' : 'ring-1 ring-gray-700'}`}
+                                            onClick={() => setActiveViewport(i)}
+                                        >
+                                            {ids.length > 0 ? (
+                                                <CornerstoneViewport
+                                                    imageIds={ids}
+                                                    index={Math.min(vp?.imageIndex ?? 0, Math.max(0, ids.length - 1))}
+                                                    onIndexChange={(next) =>
+                                                        setViewports(prev => {
+                                                            const copy = [...prev];
+                                                            copy[i] = { seriesIndex: sIdx, imageIndex: next };
+                                                            return copy;
+                                                        })
+                                                    }
+                                                    zoom={zoom}
+                                                    invert={invert}
+                                                    windowCenter={windowCenter}
+                                                    windowWidth={windowWidth}
+                                                    fitToWindow
+                                                    enablePrefetch
+                                                    wheelBehavior={wheelBehavior}
+                                                    zoomStep={0.2}
+                                                    minZoom={0.1}
+                                                    maxZoom={5}
+                                                    rotation={rotation as any}
+                                                    interpolate={interpolate}
+                                                    className="w-full h-full"
+                                                />
+                                            ) : (
+                                                <div className="w-full h-full flex items-center justify-center text-gray-500 text-sm">
+                                                    시리즈를 선택하세요
+                                                </div>
+                                            )}
 
-                                {/* 하단 인덱스 슬라이더 */}
-                                <div className="absolute left-0 right-0 bottom-0 bg-black/30 py-2 px-3">
-                                    <input
-                                        type="range"
-                                        min={0}
-                                        max={Math.max(0, imageIds.length - 1)}
-                                        value={currentImageIndex}
-                                        onChange={(e) => setCurrentImageIndex(parseInt(e.target.value, 10))}
-                                        className="w-full"
-                                    />
-                                </div>
-                            </>
+                                            {/* 좌상단 오버레이(개별 타일 표기) */}
+                                            {annotations && ids.length > 0 && (
+                                                <div className="absolute left-1 top-1 text-[10px] bg-black/50 text-gray-100 px-1 py-0.5 rounded pointer-events-none">
+                                                    VP {i + 1} • S{manifest.series[sIdx]?.seriesNumber ?? sIdx + 1} • {((viewports[i]?.imageIndex ?? 0) + 1)}/{ids.length}
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
                         ) : (
                             <div className="w-full h-full flex items-center justify-center text-gray-500">
                                 Series를 선택해주세요
