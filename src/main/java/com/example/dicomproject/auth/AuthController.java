@@ -4,8 +4,10 @@ import com.example.dicomproject.userrepo.dto.*;
 import com.example.dicomproject.userrepo.entity.RefreshToken;
 import com.example.dicomproject.userrepo.entity.Role;
 import com.example.dicomproject.userrepo.entity.UserAccount;
+import com.example.dicomproject.userrepo.entity.UserPending;
 import com.example.dicomproject.userrepo.repository.RefreshTokenRepository;
 import com.example.dicomproject.userrepo.repository.RoleRepository;
+import com.example.dicomproject.userrepo.repository.UserPendingRepository;
 import com.example.dicomproject.userrepo.repository.UserRepository;
 import com.example.dicomproject.auth.JwtService;
 import com.example.dicomproject.auth.TokenStore;
@@ -31,32 +33,38 @@ public class AuthController {
     private final PasswordEncoder passwordEncoder;
     private final TokenStore tokenStore;
     private final JwtService jwt;
+    private final UserPendingRepository userPendingRepository;
 
     // 회원가입
     @PostMapping("/signup")
     @Transactional(transactionManager = "mariaTx")
     public ResponseEntity<?> signup(@RequestBody SignupRequest req) {
         System.out.println("📥 Signup request: " + req);
+
+        // admin 아이디는 예약어로 차단 (대소문자 무시)
+        if ("admin".equalsIgnoreCase(req.username())) {
+            return ResponseEntity.badRequest().body(Map.of("error", "reserved_username"));
+        }
+
+        // users / pending 중복 검사
         if (userRepository.existsByUsername(req.username())) {
             return ResponseEntity.badRequest().body(Map.of("error", "Username already exists"));
         }
+        if (userPendingRepository.existsByUsername(req.username())) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Already requested"));
+        }
 
-        UserAccount user = new UserAccount();
-        user.setUsername(req.username());
-        user.setPasswordHash(passwordEncoder.encode(req.password()));
-        user.setDisplayName(req.displayName());
-        user.setEnabled(true);
+        // pending에 비번 해시까지 저장
+        UserPending p = new UserPending();
+        p.setUsername(req.username());
+        p.setPasswordHash(passwordEncoder.encode(req.password()));
+        p.setDisplayName(req.displayName());
+        userPendingRepository.save(p);
 
-        Role roleUser = roleRepository.findByName("ROLE_USER")
-                .orElseGet(() -> {
-                    Role r = new Role();
-                    r.setName("ROLE_USER");
-                    return roleRepository.save(r);
-                });
-        user.setRoles(Set.of(roleUser));
-
-        userRepository.save(user);
-        return ResponseEntity.ok(Map.of("message", "signup ok"));
+        return ResponseEntity.status(202).body(Map.of(
+                "message", "pending approval",
+                "username", req.username()
+        ));
     }
 
     // 로그인 → 액세스/리프레시 발급

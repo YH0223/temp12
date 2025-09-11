@@ -1,6 +1,8 @@
 /**
  * 의료 영상 뷰어 사이드바 컴포넌트
  */
+/*
+
 
 import React from 'react';
 import { Button } from '@/components/ui/button';
@@ -46,12 +48,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentView = 'main' }) => {
 
   return (
     <aside className="w-64 bg-gray-900 border-r border-gray-700 flex flex-col">
-      {/* 사이드바 헤더 */}
+
       <div className="p-4 border-b border-gray-700">
         <h2 className="text-lg font-semibold text-gray-200">메뉴</h2>
       </div>
 
-      {/* 메인 네비게이션 */}
+
       <nav className="flex-1 p-4">
         <div className="space-y-2">
           {APP_CONFIG.sidebar.map((item) => {
@@ -73,7 +75,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentView = 'main' }) => {
 
         <Separator className="my-4" />
 
-        {/* 추가 도구들 */}
+
         <div className="space-y-2">
           <div className="text-xs text-gray-500 uppercase tracking-wide px-3 py-2">
             도구
@@ -97,7 +99,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentView = 'main' }) => {
         </div>
       </nav>
 
-      {/* 사이드바 푸터 */}
+
       <div className="p-4 border-t border-gray-700">
         <div className="text-xs text-gray-500 text-center">
           버전 {APP_CONFIG.version}
@@ -106,3 +108,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentView = 'main' }) => {
     </aside>
   );
 };
+
+
+*/

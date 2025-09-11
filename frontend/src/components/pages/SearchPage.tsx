@@ -4,7 +4,6 @@
 
 import React from 'react';
 import { Header } from '@/components/layout/Header';
-import { Sidebar } from '@/components/layout/Sidebar';
 import { PatientSearch } from '@/components/medical/PatientSearch';
 import { useApp } from '@/contexts/AppContext';
 import { Patient } from '@/types/medical.types';
@@ -23,7 +22,6 @@ export const SearchPage: React.FC = () => {
       <Header currentView="search" />
 
       <div className="flex-1 flex overflow-hidden">
-        <Sidebar currentView="search" />
 
         {/* 메인 컨텐츠 영역 */}
         <main className="flex-1 p-6 overflow-auto">

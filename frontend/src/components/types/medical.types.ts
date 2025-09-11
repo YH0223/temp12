@@ -36,7 +36,7 @@ export type ModalityType =
   | 'OT';     // Other
 
 // 뷰 모드 타입
-export type ViewMode = 'login' | 'signup' | 'main' | 'search' | 'viewer';
+export type ViewMode = 'login' | 'signup' | 'main' | 'search' | 'viewer' ;
 
 // 뷰어 상태
 export interface ViewerState {
@@ -194,8 +194,6 @@ export interface User {
   username: string;
   name: string;
   email?: string;
-  role: UserRole;
-  permissions: Permission[];
   lastLogin?: string;
   isActive: boolean;
 }

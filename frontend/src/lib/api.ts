@@ -2,7 +2,20 @@
 "use client"
 import axios, { type AxiosError, type AxiosRequestConfig } from "axios"
 import type { PagedResponse, StudySummaryDto, AuthResponse } from "@/types/medical.types"
-
+// (필요 시) 타입 정의
+export interface PendingSignupDto {
+    id: number
+    username: string
+    displayName?: string
+    requestedAt: string // ISO string
+}
+export interface Page<T> {
+    content: T[]
+    totalElements: number
+    totalPages: number
+    number: number // current page
+    size: number
+}
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://210.94.241.38:8080"
 
 // axios config에 커스텀 플래그를 쓰기 위한 타입 확장 (재선시도 표시)
@@ -21,49 +34,29 @@ class ApiClient {
 
     constructor(baseURL: string) {
         this.baseURL = baseURL
+        this.axiosInstance = axios.create({ baseURL: this.baseURL, withCredentials: false })
 
-        this.axiosInstance = axios.create({
-            baseURL: this.baseURL,
-            withCredentials: false, // ← 서버가 allowCredentials(false) 이므로 false 권장
+        this.axiosInstance.interceptors.request.use((config) => {
+            const token = typeof window !== "undefined" ? localStorage.getItem("accessToken") : null
+            if (token) {
+                config.headers = config.headers || {}
+                ;(config.headers as Record<string, string>).Authorization = `Bearer ${token}`
+            }
+            return config
         })
 
-        // ✅ 요청 인터셉터: 토큰 자동 첨부
-        this.axiosInstance.interceptors.request.use(
-            (config) => {
-                const token = typeof window !== "undefined" ? localStorage.getItem("accessToken") : null;
-
-                if (token) {
-                    // headers가 undefined일 수 있으므로 초기화
-                    config.headers = config.headers || {};
-                    // Authorization 헤더 설정
-                    (config.headers as Record<string, string>).Authorization = `Bearer ${token}`;
-                }
-
-                // (선택) 간단 로깅
-                // console.debug('[API] →', (config.method || 'GET').toUpperCase(), `${config.baseURL || ''}${config.url || ''}`, { params: config.params });
-
-                return config;
-            },
-            (err) => Promise.reject(err)
-        );
-
-        // ✅ 응답 인터셉터: 401이면 refresh 후 원요청 재시도
         this.axiosInstance.interceptors.response.use(
             (res) => res,
             async (error: AxiosError) => {
                 const resp = error.response
                 const original = error.config as AxiosRequestConfig
-
                 if (resp?.status === 401 && !original._retry) {
                     original._retry = true
                     const ok = await this.refreshToken()
                     if (ok) {
                         const newToken = localStorage.getItem("accessToken")
-                        original.headers = {
-                            ...(original.headers || {}),
-                            Authorization: `Bearer ${newToken}`,
-                        }
-                        return this.axiosInstance(original) // 재시도
+                        original.headers = { ...(original.headers || {}), Authorization: `Bearer ${newToken}` }
+                        return this.axiosInstance(original)
                     } else {
                         await this.logout()
                     }
@@ -73,29 +66,20 @@ class ApiClient {
         )
     }
 
-    // (login/signup/logout은 fetch 그대로 두셔도 되고, axios로 통일하셔도 됩니다)
+    // --- 기존 fetch 기반 request는 그대로 두셔도 됩니다 ---
     private async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
         const url = `${this.baseURL}${endpoint}`
         const token = typeof window !== "undefined" ? localStorage.getItem("accessToken") : null
-
         const config: RequestInit = {
-            headers: {
-                "Content-Type": "application/json",
-                ...(token && { Authorization: `Bearer ${token}` }),
-                ...options.headers,
-            },
+            headers: { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }), ...options.headers },
             ...options,
         }
-
         const res = await fetch(url, config)
         if (res.status === 401) {
             const refreshed = await this.refreshToken()
             if (refreshed) {
                 const newToken = localStorage.getItem("accessToken")
-                const retryConfig: RequestInit = {
-                    ...config,
-                    headers: { ...(config.headers || {}), Authorization: `Bearer ${newToken}` },
-                }
+                const retryConfig: RequestInit = { ...config, headers: { ...(config.headers || {}), Authorization: `Bearer ${newToken}` } }
                 const retry = await fetch(url, retryConfig)
                 if (!retry.ok) throw new Error(`HTTP error! status: ${retry.status}`)
                 return retry.json()
@@ -105,7 +89,8 @@ class ApiClient {
             }
         }
         if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`)
-        return res.json()
+        // 204인 경우 본문 없음
+        return (res.status === 204 ? (undefined as T) : res.json()) as T
     }
 
     async login(credentials: { username: string; password: string }) {
@@ -116,7 +101,13 @@ class ApiClient {
         localStorage.setItem("displayName", r.displayName)
         return r
     }
-
+    async requestSignup(userData: { username: string; password: string; displayName?: string }) {
+        // 백엔드: POST /api/auth/signup → 202 + { message, username }
+        return this.request<{ message: string; username: string }>("/api/auth/signup", {
+            method: "POST",
+            body: JSON.stringify(userData),
+        })
+    }
     async signup(userData: { username: string; password: string; displayName: string; email?: string }) {
         const r = await this.request<AuthResponse>("/api/auth/signup", { method: "POST", body: JSON.stringify(userData) })
         localStorage.setItem("accessToken", r.accessToken)
@@ -130,15 +121,12 @@ class ApiClient {
         try {
             const refreshToken = typeof window !== "undefined" ? localStorage.getItem("refreshToken") : null
             if (!refreshToken) return false
-
-            // axios로 해도 되지만, fetch로도 무방
             const res = await fetch(`${this.baseURL}/api/auth/refresh`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ refreshToken }),
             })
             if (!res.ok) return false
-
             const data: AuthResponse = await res.json()
             localStorage.setItem("accessToken", data.accessToken)
             localStorage.setItem("refreshToken", data.refreshToken)
@@ -152,14 +140,10 @@ class ApiClient {
         try {
             const refreshToken = typeof window !== "undefined" ? localStorage.getItem("refreshToken") : null
             if (refreshToken) {
-                await this.request("/api/auth/logout", {
-                    method: "POST",
-                    body: JSON.stringify({ refreshToken }),
-                })
+                await this.request("/api/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken }) })
             }
-        } catch {
-            /* ignore */
-        } finally {
+        } catch { /* ignore */ }
+        finally {
             localStorage.removeItem("accessToken")
             localStorage.removeItem("refreshToken")
             localStorage.removeItem("username")
@@ -167,9 +151,7 @@ class ApiClient {
         }
     }
 
-    isAuthenticated() {
-        return !!(typeof window !== "undefined" && localStorage.getItem("accessToken"))
-    }
+    isAuthenticated() { return !!(typeof window !== "undefined" && localStorage.getItem("accessToken")) }
     getUser() {
         return {
             username: typeof window !== "undefined" ? (localStorage.getItem("username") ?? undefined) : undefined,
@@ -177,7 +159,26 @@ class ApiClient {
         }
     }
 
-    // ✅ 이 메서드는 axiosInstance를 사용하므로 이제 자동으로 Authorization이 붙고, 401이면 자동 리프레시 후 재시도됩니다.
+    // ====== Admin: Pending Signups ======
+    async listPendingSignups(page = 0, size = 20) {
+        const res = await this.axiosInstance.get<Page<PendingSignupDto>>("/api/admin/pending", { params: { page, size } })
+        return res.data
+    }
+
+    async approvePending(id: number) {
+        await this.axiosInstance.post(`/api/admin/pending/${id}/approve`)
+    }
+
+    async rejectPending(id: number) {
+        await this.axiosInstance.delete(`/api/admin/pending/${id}`)
+    }
+
+    // ====== 기존 DICOM 등 기타 메서드 생략 ======
+
+
+
+
+// ✅ 이 메서드는 axiosInstance를 사용하므로 이제 자동으로 Authorization이 붙고, 401이면 자동 리프레시 후 재시도됩니다.
     public async searchDicomStudies(
         params: {
             pid?: string

@@ -165,44 +165,33 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         const token = typeof window !== "undefined" ? localStorage.getItem("accessToken") : null;
         if (!token || isTokenExpired(token)) return;
 
-        const payload = parseJwt<{ sub?: string; name?: string; roles?: string[] | string }>(token);
+        const payload = parseJwt<{ sub?: string; name?: string }>(token);
         const username = payload?.sub || apiClient.getUser()?.username || "";
         const displayName = apiClient.getUser()?.displayName || payload?.name || username;
-        const role = roleFromClaims(payload?.roles);
+
         const user: User = {
             id: username,
             username,
             name: displayName,
-            role,
-            permissions: permissionsFromRole(role),
         };
         dispatch({ type: "LOGIN_SUCCESS", payload: user });
     }, []);
 
     // 로그인: 실제 API 사용
-    const login = useCallback(async (username: string, password: string): Promise<boolean> => {
+    const login = useCallback(async (username: string, password: string) => {
         dispatch({ type: "SET_LOADING", payload: true });
         dispatch({ type: "CLEAR_ERROR" });
-
         try {
             const res = await apiClient.login({ username, password });
-            // accessToken은 apiClient가 저장함. 여기서는 표시/권한만 구성
             const token = localStorage.getItem("accessToken");
-            const payload = parseJwt<{ sub?: string; name?: string; roles?: string[] | string }>(token);
+            const payload = parseJwt<{ sub?: string; name?: string }>(token);
             const uname = res.username || payload?.sub || username;
             const dname = res.displayName || payload?.name || uname;
-            const role = roleFromClaims((payload as any)?.roles);
 
-            const user: User = {
-                id: uname,
-                username: uname,
-                name: dname,
-                role,
-                permissions: permissionsFromRole(role),
-            };
+            const user: User = { id: uname, username: uname, name: dname };
             dispatch({ type: "LOGIN_SUCCESS", payload: user });
             return true;
-        } catch (e) {
+        } catch {
             dispatch({ type: "SET_ERROR", payload: "로그인에 실패했습니다." });
             return false;
         } finally {
@@ -254,11 +243,20 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
     // 권한
     const hasPermission = useCallback(
-        (permission: string) => state.currentUser?.permissions.includes(permission as any) ?? false,
+        (permission: string) => {
+            const uname = state.currentUser?.username?.toLowerCase();
+            if (permission.toUpperCase() === "ADMIN") return uname === "admin";
+            // VIEW/EDIT 등을 구분하지 않는다면 여기서 true/false 고정
+            return true; // 혹은 필요한 정책으로 변경
+        },
         [state.currentUser]
     );
-    const isDoctor = useCallback(() => state.currentUser?.role === "doctor", [state.currentUser]);
-    const isAdmin = useCallback(() => state.currentUser?.role === "admin", [state.currentUser]);
+
+// isDoctor 제거, isAdmin만 username 기반
+    const isAdmin = useCallback(
+        () => state.currentUser?.username?.toLowerCase() === "admin",
+        [state.currentUser]
+    );
 
     const contextValue: AppContextType = {
         state,
@@ -272,7 +270,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         setError,
         clearError,
         hasPermission,
-        isDoctor,
         isAdmin,
     };
 
