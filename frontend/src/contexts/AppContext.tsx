@@ -150,7 +150,6 @@ interface AppContextType {
     clearError: () => void;
 
     hasPermission: (permission: string) => boolean;
-    isDoctor: () => boolean;
     isAdmin: () => boolean;
 }
 

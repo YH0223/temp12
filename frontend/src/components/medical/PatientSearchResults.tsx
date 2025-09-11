@@ -37,7 +37,7 @@ export const PatientSearchResults: React.FC<PatientSearchResultsProps> = ({
         refetch,
     } = useDicomStudySearch({
         debounceTime: 400,
-        initialSize: 10
+        initialSize: 5
     })
 
     // 검색 필터가 변경될 때마다 훅에 반영

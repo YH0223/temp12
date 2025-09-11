@@ -8,17 +8,33 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
-import { ArrowLeft, ZoomIn, ZoomOut, Eye, Play, Pause, RotateCcw, RotateCw } from 'lucide-react';
+import {
+    ArrowLeft,
+    ZoomIn,
+    ZoomOut,
+    Eye,
+    Play,
+    Pause,
+    RotateCcw,
+    RotateCw,
+} from 'lucide-react';
 import { CornerstoneViewport } from '@/components/viewer/CornerstoneViewport';
 import { usePrefetchCornerstone } from '@/hooks/usePreFetchCornerStone';
-import { getCornerstone,getCornerstoneTools} from '@/lib/cornerstone/setup';
-
+import { getCornerstone, getCornerstoneTools } from '@/lib/cornerstone/setup';
 
 interface ViewerPageProps {
     studyKey: number;
 }
 type WheelMode = 'stack' | 'zoom' | 'mixed';
-type ViewportState = { seriesIndex: number | null; imageIndex: number };
+
+// ▼ 타일(뷰포트)별 상태: WW/WC 추가
+type ViewportState = {
+    seriesIndex: number | null;
+    imageIndex: number;
+    wc: number; // window center
+    ww: number; // window width
+};
+
 // 기본 WL/WW 프리셋
 const WL_PRESETS: Record<string, { wc: number; ww: number }> = {
     'Soft Tissue': { wc: 40, ww: 400 },
@@ -27,6 +43,9 @@ const WL_PRESETS: Record<string, { wc: number; ww: number }> = {
     Brain: { wc: 40, ww: 80 },
 };
 
+const DEFAULT_WC = 40;
+const DEFAULT_WW = 400;
+
 export function ViewerPage({ studyKey }: ViewerPageProps) {
     // Cornerstone 초기화
     useEffect(() => {
@@ -34,7 +53,7 @@ export function ViewerPage({ studyKey }: ViewerPageProps) {
             try {
                 await setupCornerstone();
             } catch (err) {
-                console.warn("Cornerstone already initialized:", err);
+                console.warn('Cornerstone already initialized:', err);
             }
         })();
     }, []);
@@ -47,16 +66,12 @@ export function ViewerPage({ studyKey }: ViewerPageProps) {
     const [selectedSeriesIndex, setSelectedSeriesIndex] = useState<number | null>(null);
     const [currentImageIndex, setCurrentImageIndex] = useState(0);
 
-    // 뷰포트 상태 (CornerstoneViewport prop으로 전달)
+    // 전역(공통) 상태
     const [zoom, setZoom] = useState(1);
     const [invert, setInvert] = useState(false);
-    const [windowCenter, setWindowCenter] = useState(40);
-    const [windowWidth, setWindowWidth] = useState(400);
     const [wheelBehavior, setWheelBehavior] = useState<WheelMode>('mixed');
     const [annotations, setAnnotations] = useState(true);
     const [interpolate, setInterpolate] = useState(true);
-
-    // 회전 상태 (도 단위). CornerstoneViewport가 rotation prop을 지원한다면 사용
     const [rotation, setRotation] = useState(0);
 
     // Cine 재생
@@ -65,33 +80,34 @@ export function ViewerPage({ studyKey }: ViewerPageProps) {
     const rafRef = useRef<number | null>(null);
     const lastTimeRef = useRef(0);
 
-    //멀티뷰포트 관련
+    // 멀티뷰포트
     const [layout, setLayout] = useState<{ rows: number; cols: number }>({ rows: 1, cols: 1 });
-    const [activeViewport, setActiveViewport] = useState(0); // 시리즈 할당 대상 타일
-    const viewportCount = layout.rows * layout.cols;    // Study 로드 시 첫 시리즈 자동 선택
+    const [activeViewport, setActiveViewport] = useState(0);
+    const viewportCount = layout.rows * layout.cols;
 
+    // ▼ 뷰포트 배열(각 타일별 wc/ww 보유)
+    const [viewports, setViewports] = useState<ViewportState[]>([
+        { seriesIndex: null, imageIndex: 0, wc: DEFAULT_WC, ww: DEFAULT_WW },
+    ]);
 
-    const [viewports, setViewports] = useState<ViewportState[]>([{ seriesIndex: null, imageIndex: 0 }]);
-
-    // ▼ 추가: 시리즈별 imageIds 캐시
+    // 시리즈별 imageIds 캐시
     const seriesImageIds = useMemo(() => {
         const map = new Map<number, string[]>();
         (manifest?.series ?? []).forEach((s, i) => {
             const ids = (s.instances ?? [])
-                .map(inst => inst.fileUrl)
+                .map((inst) => inst.fileUrl)
                 .filter((u): u is string => !!u)
-                .map(u => `wadouri:${u}`);
+                .map((u) => `wadouri:${u}`);
             map.set(i, ids);
         });
         return map;
     }, [manifest]);
 
     // 좌클릭에 바인딩할 활성 툴 변경
-    const setActiveTool = async (toolName: 'Length'|'Angle'|'RectangleRoi') => {
+    const setActiveTool = async (toolName: 'Length' | 'Angle' | 'RectangleRoi') => {
         const cs: any = await getCornerstone();
         const tools: any = getCornerstoneTools();
         const enabled = cs.getEnabledElements?.() ?? [];
-        console.log('[tools]', !!tools, Object.keys(tools ?? {}));
         const setActiveForEl =
             tools.setToolActiveForElement?.bind(tools) ??
             ((el: any, name: string, opts?: any) => tools.setToolActive(name, { ...opts, element: el }));
@@ -101,13 +117,12 @@ export function ViewerPage({ studyKey }: ViewerPageProps) {
 
         enabled.forEach(({ element }: any) => {
             setActiveForEl(element, toolName, { mouseButtonMask: 1 });
-            setActiveForEl(element, 'Zoom',   { mouseButtonMask: 2 });
-            setActiveForEl(element, 'Pan',    { mouseButtonMask: 4 });
-            (['Length','Angle','RectangleRoi'] as const).forEach(n => {
+            setActiveForEl(element, 'Zoom', { mouseButtonMask: 2 });
+            setActiveForEl(element, 'Pan', { mouseButtonMask: 4 });
+            (['Length', 'Angle', 'RectangleRoi'] as const).forEach((n) => {
                 if (n !== toolName) setPassiveForEl(element, n);
             });
         });
-
     };
 
     const clearAllAnnotations = async () => {
@@ -122,58 +137,84 @@ export function ViewerPage({ studyKey }: ViewerPageProps) {
         });
     };
 
+    // Study 로드 시 첫 시리즈 자동 선택
     useEffect(() => {
         if (manifest && manifest.series.length > 0 && selectedSeriesIndex == null) {
             setSelectedSeriesIndex(0);
             setCurrentImageIndex(0);
         }
     }, [manifest, selectedSeriesIndex]);
-    // ▼ 추가: 레이아웃이 바뀌면 viewports 길이를 맞춤
+
+    // 레이아웃 바뀌면 길이 맞추기
     useEffect(() => {
-        setViewports(prev => {
-            const next = Array.from({ length: viewportCount }, (_, i) => prev[i] ?? { seriesIndex: selectedSeriesIndex ?? 0, imageIndex: i });
+        setViewports((prev) => {
+            const next = Array.from({ length: viewportCount }, (_, i) =>
+                    prev[i] ?? {
+                        seriesIndex: selectedSeriesIndex ?? 0,
+                        imageIndex: i,
+                        wc: DEFAULT_WC,
+                        ww: DEFAULT_WW,
+                    },
+            );
             return next;
         });
     }, [viewportCount, selectedSeriesIndex]);
 
-    // ▼ 추가: 현재 선택된 시리즈 기준으로 연속 슬라이스 채우기(초기 UX)
+    // 선택된 시리즈 기준으로 연속 슬라이스 채우기
     useEffect(() => {
         if (selectedSeriesIndex == null) return;
         const ids = seriesImageIds.get(selectedSeriesIndex) ?? [];
         if (ids.length === 0) return;
-        setViewports(Array.from({ length: viewportCount }, (_, i) => ({
-            seriesIndex: selectedSeriesIndex,
-            imageIndex: Math.min(currentImageIndex + i, Math.max(0, ids.length - 1)),
-        })));
+
+        setViewports(
+            Array.from({ length: viewportCount }, (_, i) => ({
+                seriesIndex: selectedSeriesIndex,
+                imageIndex: Math.min(currentImageIndex + i, Math.max(0, ids.length - 1)),
+                wc: DEFAULT_WC,
+                ww: DEFAULT_WW,
+            })),
+        );
         setActiveViewport(0);
     }, [selectedSeriesIndex, currentImageIndex, viewportCount, seriesImageIds]);
 
-    // ▼ 추가: 시리즈 카드를 클릭하면 "활성 타일"에 할당
+    // 시리즈 카드를 클릭하면 "활성 타일"에만 할당
     const assignSeriesToActiveViewport = (seriesIdx: number) => {
         const ids = seriesImageIds.get(seriesIdx) ?? [];
-        setViewports(vps => {
+        setViewports((vps) => {
             const copy = [...vps];
             const prevIdx = copy[activeViewport]?.imageIndex ?? 0;
             copy[activeViewport] = {
+                ...copy[activeViewport],
                 seriesIndex: seriesIdx,
                 imageIndex: Math.min(prevIdx, Math.max(0, ids.length - 1)),
+                // wc/ww는 유지(필요하면 기본값으로 초기화)
+                // wc: DEFAULT_WC,
+                // ww: DEFAULT_WW,
             };
             return copy;
         });
     };
-    // ▼ 변경: 기존 handleSeriesSelect는 전체 초기화 용도로 유지(원하면 제거 가능)
+
+    // 전체 선택 변경(초기 UX 보존용 - 필요 없으면 제거 가능)
     const handleSeriesSelect = (idx: number) => {
-        // 선택만 바꾸고(연속 채우기 effect가 처리를 담당)
         setSelectedSeriesIndex(idx);
         setCurrentImageIndex(0);
         setZoom(1);
         setInvert(false);
-        setWindowCenter(40);
-        setWindowWidth(400);
         setRotation(0);
     };
 
-    // 선택된 시리즈
+    // 활성 타일 참조 & 패치 헬퍼
+    const vp = viewports[activeViewport];
+    const setActiveVP = (patch: Partial<ViewportState>) => {
+        setViewports((prev) => {
+            const copy = [...prev];
+            copy[activeViewport] = { ...copy[activeViewport], ...patch };
+            return copy;
+        });
+    };
+
+    // 현재 선택된 시리즈
     const selectedSeries =
         selectedSeriesIndex != null ? manifest?.series[selectedSeriesIndex] ?? null : null;
 
@@ -188,7 +229,6 @@ export function ViewerPage({ studyKey }: ViewerPageProps) {
     // 인접 슬라이스 프리페치
     usePrefetchCornerstone(imageIds, currentImageIndex);
 
-
     // 슬라이스 이동
     const handleImageNavigation = (dir: 'prev' | 'next') => {
         if (!imageIds.length) return;
@@ -196,17 +236,16 @@ export function ViewerPage({ studyKey }: ViewerPageProps) {
         else setCurrentImageIndex((v) => Math.min(imageIds.length - 1, v + 1));
     };
 
-    // 줌 제어
+    // 줌 제어(전역)
     const handleZoom = (dir: 'in' | 'out') => {
         setZoom((z) => (dir === 'in' ? Math.min(z * 1.2, 5) : Math.max(z / 1.2, 0.1)));
     };
 
-    // 전체 리셋
+    // 전체 리셋: 활성 타일의 WW/WC만 초기화 + 전역 값은 전역대로
     const resetAll = () => {
+        setActiveVP({ wc: DEFAULT_WC, ww: DEFAULT_WW });
         setZoom(1);
         setInvert(false);
-        setWindowCenter(40);
-        setWindowWidth(400);
         setRotation(0);
     };
 
@@ -231,15 +270,6 @@ export function ViewerPage({ studyKey }: ViewerPageProps) {
         };
     }, [isPlaying, imageIds.length]);
 
-    // 좌상단 오버레이 텍스트
-    const overlayText = useMemo(() => {
-        return imageIds.length
-            ? `Slice ${currentImageIndex + 1}/${imageIds.length} | Zoom ${(zoom * 100).toFixed(0)}% | WL/WC ${windowWidth}/${windowCenter} | ${
-                invert ? 'Inverted' : 'Normal'
-            } | Rot ${rotation}°`
-            : 'No image';
-    }, [imageIds.length, currentImageIndex, zoom, windowCenter, windowWidth, invert, rotation]);
-
     // 로딩/에러/빈 상태 처리
     if (studyKey == null) {
         return (
@@ -248,7 +278,8 @@ export function ViewerPage({ studyKey }: ViewerPageProps) {
                     <h2 className="text-2xl font-bold text-gray-300 mb-4">DICOM 뷰어</h2>
                     <p className="text-gray-500 mb-6">Study가 선택되지 않았습니다.</p>
                     <Button onClick={() => navigateTo('search')} variant="outline">
-                        <ArrowLeft className="w-4 h-4 mr-2" />검색으로 돌아가기
+                        <ArrowLeft className="w-4 h-4 mr-2" />
+                        검색으로 돌아가기
                     </Button>
                 </div>
             </div>
@@ -261,7 +292,10 @@ export function ViewerPage({ studyKey }: ViewerPageProps) {
                 <div className="text-center">
                     <h2 className="text-2xl font-bold text-gray-300 mb-4">DICOM 로딩 중...</h2>
                     <div className="w-64 bg-gray-700 rounded-full h-2 mb-4">
-                        <div className="bg-red-600 h-2 rounded-full transition-all duration-300" style={{ width: `${progress}%` }} />
+                        <div
+                            className="bg-red-600 h-2 rounded-full transition-all duration-300"
+                            style={{ width: `${progress}%` }}
+                        />
                     </div>
                     <p className="text-gray-500">{progress.toFixed(0)}% 완료</p>
                     {loadingState.currentFile && (
@@ -283,7 +317,8 @@ export function ViewerPage({ studyKey }: ViewerPageProps) {
                             다시 시도
                         </Button>
                         <Button onClick={() => navigateTo('search')} variant="ghost">
-                            <ArrowLeft className="w-4 h-4 mr-2" />돌아가기
+                            <ArrowLeft className="w-4 h-4 mr-2" />
+                            돌아가기
                         </Button>
                     </div>
                 </div>
@@ -296,7 +331,6 @@ export function ViewerPage({ studyKey }: ViewerPageProps) {
             <div className="h-screen bg-gray-900 flex items-center justify-center">
                 <div className="text-center">
                     <h2 className="text-2xl font-bold text-gray-300 mb-4">데이터 없음</h2>
-                    <p className="text-gray-500">DICOM 데이터를 찾을 수 없습니다.</p>
                 </div>
             </div>
         );
@@ -309,7 +343,8 @@ export function ViewerPage({ studyKey }: ViewerPageProps) {
                 <div className="flex items-center justify-between">
                     <div className="flex items-center space-x-4">
                         <Button onClick={() => navigateTo('search')} variant="ghost" size="sm">
-                            <ArrowLeft className="w-4 h-4 mr-2" />돌아가기
+                            <ArrowLeft className="w-4 h-4 mr-2" />
+                            돌아가기
                         </Button>
                         <Separator orientation="vertical" className="h-6" />
                         <div>
@@ -377,17 +412,27 @@ export function ViewerPage({ studyKey }: ViewerPageProps) {
                                 <Button variant="outline" size="sm" onClick={() => handleZoom('out')}>
                                     <ZoomOut className="w-4 h-4" />
                                 </Button>
-                                <span className="text-sm text-gray-400 min-w-16 text-center">{(zoom * 100).toFixed(0)}%</span>
+                                <span className="text-sm text-gray-400 min-w-16 text-center">
+                  {(zoom * 100).toFixed(0)}%
+                </span>
                                 <Button variant="outline" size="sm" onClick={() => handleZoom('in')}>
                                     <ZoomIn className="w-4 h-4" />
                                 </Button>
                                 <Separator orientation="vertical" className="h-6" />
 
-                                {/* 회전 (옵션) */}
-                                <Button variant="outline" size="sm" onClick={() => setRotation((r) => (r - 90 + 360) % 360)}>
+                                {/* 회전 */}
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setRotation((r) => (r - 90 + 360) % 360)}
+                                >
                                     <RotateCcw className="w-4 h-4" />
                                 </Button>
-                                <Button variant="outline" size="sm" onClick={() => setRotation((r) => (r + 90) % 360)}>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setRotation((r) => (r + 90) % 360)}
+                                >
                                     <RotateCw className="w-4 h-4" />
                                 </Button>
                                 <Separator orientation="vertical" className="h-6" />
@@ -401,17 +446,19 @@ export function ViewerPage({ studyKey }: ViewerPageProps) {
                                     <Eye className="w-4 h-4" />
                                 </Button>
 
-                                {/* WL/WC 슬라이더 */}
+                                {/* WL/WC 슬라이더: 활성 타일만 조절 */}
                                 <div className="flex items-center gap-2 ml-2">
                                     <span className="text-xs text-gray-400">WC</span>
                                     <input
                                         type="range"
                                         min={-1200}
                                         max={1200}
-                                        value={windowCenter}
-                                        onChange={(e) => setWindowCenter(parseInt(e.target.value, 10))}
+                                        value={vp?.wc ?? DEFAULT_WC}
+                                        onChange={(e) => setActiveVP({ wc: parseInt(e.target.value, 10) })}
                                     />
-                                    <span className="text-xs text-gray-400 w-10 text-right">{windowCenter}</span>
+                                    <span className="text-xs text-gray-400 w-10 text-right">
+                    {vp?.wc ?? DEFAULT_WC}
+                  </span>
                                 </div>
                                 <div className="flex items-center gap-2">
                                     <span className="text-xs text-gray-400">WW</span>
@@ -419,23 +466,24 @@ export function ViewerPage({ studyKey }: ViewerPageProps) {
                                         type="range"
                                         min={1}
                                         max={4000}
-                                        value={windowWidth}
-                                        onChange={(e) => setWindowWidth(parseInt(e.target.value, 10))}
+                                        value={vp?.ww ?? DEFAULT_WW}
+                                        onChange={(e) => setActiveVP({ ww: parseInt(e.target.value, 10) })}
                                     />
-                                    <span className="text-xs text-gray-400 w-10 text-right">{windowWidth}</span>
+                                    <span className="text-xs text-gray-400 w-10 text-right">
+                    {vp?.ww ?? DEFAULT_WW}
+                  </span>
                                 </div>
 
-                                {/* 프리셋 */}
+                                {/* 프리셋: 활성 타일에만 적용 */}
                                 <div className="flex items-center gap-2 ml-2">
                                     {Object.keys(WL_PRESETS).map((name) => (
                                         <Button
                                             key={name}
                                             variant="outline"
                                             size="sm"
-                                            onClick={() => {
-                                                setWindowCenter(WL_PRESETS[name].wc);
-                                                setWindowWidth(WL_PRESETS[name].ww);
-                                            }}
+                                            onClick={() =>
+                                                setActiveVP({ wc: WL_PRESETS[name].wc, ww: WL_PRESETS[name].ww })
+                                            }
                                         >
                                             {name}
                                         </Button>
@@ -454,7 +502,7 @@ export function ViewerPage({ studyKey }: ViewerPageProps) {
                                     <option value="mixed">Wheel: Mixed</option>
                                 </select>
 
-                                {/* 주석 토글 */}
+                                {/* 주석/보간 */}
                                 <label className="ml-2 text-xs text-gray-300 flex items-center gap-1">
                                     <input
                                         type="checkbox"
@@ -463,7 +511,6 @@ export function ViewerPage({ studyKey }: ViewerPageProps) {
                                     />
                                     Annotations
                                 </label>
-                                {/* 툴바에 토글 추가 */}
                                 <label className="ml-2 text-xs text-gray-300 flex items-center gap-1">
                                     <input
                                         type="checkbox"
@@ -474,7 +521,7 @@ export function ViewerPage({ studyKey }: ViewerPageProps) {
                                 </label>
                                 <Separator orientation="vertical" className="h-6" />
 
-                                {/* Annotation/Measurement 툴 전환 */}
+                                {/* Measurement 툴 */}
                                 <div className="flex items-center gap-1">
                                     <Button variant="outline" size="sm" onClick={() => setActiveTool('Length')}>
                                         Length
@@ -482,22 +529,40 @@ export function ViewerPage({ studyKey }: ViewerPageProps) {
                                     <Button variant="outline" size="sm" onClick={() => setActiveTool('Angle')}>
                                         Angle
                                     </Button>
-                                    <Button variant="outline" size="sm" onClick={() => setActiveTool('RectangleRoi')}>
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => setActiveTool('RectangleRoi')}
+                                    >
                                         Rect ROI
                                     </Button>
-                                    <Button variant="outline" size="sm" onClick={clearAllAnnotations} title="모든 뷰포트의 측정/ROI 삭제">
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={clearAllAnnotations}
+                                        title="모든 뷰포트의 측정/ROI 삭제"
+                                    >
                                         Clear
                                     </Button>
                                 </div>
 
-                                {/* 뷰어 툴바 내부, Reset 버튼 근처에 추가 */}
+                                {/* 레이아웃 */}
                                 <div className="flex items-center gap-1 ml-2">
-                                    <Button variant="outline" size="sm" onClick={() => setLayout({ rows: 1, cols: 1 })}>1×1</Button>
-                                    <Button variant="outline" size="sm" onClick={() => setLayout({ rows: 1, cols: 2 })}>1×2</Button>
-                                    <Button variant="outline" size="sm" onClick={() => setLayout({ rows: 2, cols: 2 })}>2×2</Button>
-                                    <Button variant="outline" size="sm" onClick={() => setLayout({ rows: 3, cols: 3 })}>3×3</Button>
+                                    <Button variant="outline" size="sm" onClick={() => setLayout({ rows: 1, cols: 1 })}>
+                                        1×1
+                                    </Button>
+                                    <Button variant="outline" size="sm" onClick={() => setLayout({ rows: 1, cols: 2 })}>
+                                        1×2
+                                    </Button>
+                                    <Button variant="outline" size="sm" onClick={() => setLayout({ rows: 2, cols: 2 })}>
+                                        2×2
+                                    </Button>
+                                    <Button variant="outline" size="sm" onClick={() => setLayout({ rows: 3, cols: 3 })}>
+                                        3×3
+                                    </Button>
                                 </div>
-                                {/* 전체 리셋 */}
+
+                                {/* 리셋 */}
                                 <Button className="ml-2" variant="outline" size="sm" onClick={resetAll}>
                                     Reset
                                 </Button>
@@ -544,9 +609,13 @@ export function ViewerPage({ studyKey }: ViewerPageProps) {
                                                 title="Space"
                                             >
                                                 {isPlaying ? (
-                                                    <span className="flex items-center gap-1"><Pause className="w-4 h-4" /> Pause</span>
+                                                    <span className="flex items-center gap-1">
+                            <Pause className="w-4 h-4" /> Pause
+                          </span>
                                                 ) : (
-                                                    <span className="flex items-center gap-1"><Play className="w-4 h-4" /> Play</span>
+                                                    <span className="flex items-center gap-1">
+                            <Play className="w-4 h-4" /> Play
+                          </span>
                                                 )}
                                             </Button>
                                         </div>
@@ -565,7 +634,7 @@ export function ViewerPage({ studyKey }: ViewerPageProps) {
                                     gridTemplateColumns: `repeat(${layout.cols}, minmax(0, 1fr))`,
                                     gridTemplateRows: `repeat(${layout.rows}, minmax(0, 1fr))`,
                                 }}
-                                onContextMenu={(e) => e.preventDefault()}  // ← 선택
+                                onContextMenu={(e) => e.preventDefault()}
                             >
                                 {Array.from({ length: viewportCount }).map((_, i) => {
                                     const vp = viewports[i];
@@ -575,7 +644,9 @@ export function ViewerPage({ studyKey }: ViewerPageProps) {
                                     return (
                                         <div
                                             key={`viewport-${i}`}
-                                            className={`relative ${activeViewport === i ? 'ring-2 ring-red-500' : 'ring-1 ring-gray-700'}`}
+                                            className={`relative ${
+                                                activeViewport === i ? 'ring-2 ring-red-500' : 'ring-1 ring-gray-700'
+                                            }`}
                                             onClick={() => setActiveViewport(i)}
                                         >
                                             {ids.length > 0 ? (
@@ -583,16 +654,18 @@ export function ViewerPage({ studyKey }: ViewerPageProps) {
                                                     imageIds={ids}
                                                     index={Math.min(vp?.imageIndex ?? 0, Math.max(0, ids.length - 1))}
                                                     onIndexChange={(next) =>
-                                                        setViewports(prev => {
+                                                        setViewports((prev) => {
                                                             const copy = [...prev];
-                                                            copy[i] = { seriesIndex: sIdx, imageIndex: next };
+                                                            copy[i] = { ...copy[i], seriesIndex: sIdx, imageIndex: next };
                                                             return copy;
                                                         })
                                                     }
+                                                    // ▼ 타일별 WW/WC 전달
+                                                    windowCenter={vp?.wc ?? DEFAULT_WC}
+                                                    windowWidth={vp?.ww ?? DEFAULT_WW}
+                                                    // 공통 옵션
                                                     zoom={zoom}
                                                     invert={invert}
-                                                    windowCenter={windowCenter}
-                                                    windowWidth={windowWidth}
                                                     fitToWindow
                                                     enablePrefetch
                                                     wheelBehavior={wheelBehavior}
@@ -612,7 +685,10 @@ export function ViewerPage({ studyKey }: ViewerPageProps) {
                                             {/* 좌상단 오버레이(개별 타일 표기) */}
                                             {annotations && ids.length > 0 && (
                                                 <div className="absolute left-1 top-1 text-[10px] bg-black/50 text-gray-100 px-1 py-0.5 rounded pointer-events-none">
-                                                    VP {i + 1} • S{manifest.series[sIdx]?.seriesNumber ?? sIdx + 1} • {((viewports[i]?.imageIndex ?? 0) + 1)}/{ids.length}
+                                                    VP {i + 1} • S
+                                                    {manifest.series[sIdx]?.seriesNumber ?? sIdx + 1} •{' '}
+                                                    {(viewports[i]?.imageIndex ?? 0) + 1}/{ids.length} • WC/W
+                                                    {vp?.wc ?? DEFAULT_WC}/{vp?.ww ?? DEFAULT_WW}
                                                 </div>
                                             )}
                                         </div>

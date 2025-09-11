@@ -153,3 +153,5 @@ export const RecentPatients: React.FC<RecentPatientsProps> = ({ onPatientSelect 
         </Card>
     )
 }
+
+

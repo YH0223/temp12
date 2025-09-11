@@ -63,14 +63,22 @@ export const Header: React.FC<HeaderProps> = ({ currentView = 'main' }) => {
                     </button>
                 ))}
 
-                {/* ✅ 관리자 전용: 라우터로 확실히 이동 */}
+
                 {currentUser?.username?.toLowerCase() === 'admin' && (
-                    <button
-                        onClick={() => navigateTo('user-management')}
-                        className={getNavigationItemStyle('user-management')}
-                    >
-                        관리자
-                    </button>
+                    <>
+                        <button
+                            onClick={() => navigateTo('user-management')}
+                            className={getNavigationItemStyle('user-management')}
+                        >
+                            회원관리
+                        </button>
+                        <button
+                            onClick={() => navigateTo('admin')}
+                            className={getNavigationItemStyle('admin')}
+                        >
+                            유저 로그
+                        </button>
+                    </>
                 )}
 
                 {/* 로그아웃 버튼 */}

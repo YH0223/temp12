@@ -9,7 +9,19 @@ import { Badge } from "@/components/ui/badge"
 import { Filter, X, Search } from "lucide-react"
 import type { ModalityType } from "@/types/medical.types"
 
-const modalityOptions: ModalityType[] = ["CT", "MRI", "X-Ray", "US", "PET", "SPECT"]
+// 화면에 보여줄 라벨
+const modalityLabels = ["CT","MRI","X-Ray","Angio","Ultrasound","Endoscopy"] as const
+type ModalityLabel = typeof modalityLabels[number]
+
+// 라벨 -> 실제 코드(여러 코드 가능)
+const labelToCodes: Record<ModalityLabel, string[]> = {
+    CT: ["CT"],
+    MRI: ["MR"],
+    "X-Ray": ["CR", "DR"], // 일반 X-ray는 CR/DR 모두
+    Angio: ["XA"],
+    Ultrasound: ["US"],
+    Endoscopy: ["ES"],
+}
 
 interface PatientSearchFilterProps {
     onSearch: (filters: {
@@ -22,46 +34,48 @@ interface PatientSearchFilterProps {
 export const PatientSearchFilter: React.FC<PatientSearchFilterProps> = ({ onSearch }) => {
     const [localStudyDesc, setLocalStudyDesc] = useState("")
     const [localAccession, setLocalAccession] = useState("")
-    const [selectedModalities, setSelectedModalities] = useState<ModalityType[]>([])
+    // ✅ 화면 선택은 "라벨"로 관리
+    const [selectedLabels, setSelectedLabels] = useState<ModalityLabel[]>([])
     const [isExpanded, setIsExpanded] = useState(false)
 
     const handleSearch = () => {
+        // 라벨 -> 코드로 평탄화
+        const codes = selectedLabels.flatMap((l) => labelToCodes[l] ?? [])
+        const uniqueCodes = Array.from(new Set(codes))
         onSearch({
             studyDesc: localStudyDesc,
             accession: localAccession,
-            modalities: selectedModalities
+            modalities: uniqueCodes as ModalityType[], // ModalityType이 코드들을 포함하도록 정의돼 있어야 합니다.
         })
     }
 
     const handleEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === "Enter") {
-            handleSearch()
-        }
+        if (e.key === "Enter") handleSearch()
     }
 
-    const toggleModality = (modality: ModalityType) => {
-        setSelectedModalities((prev) =>
-            prev.includes(modality) ? prev.filter((m) => m !== modality) : [...prev, modality]
+    const toggleLabel = (label: ModalityLabel) => {
+        setSelectedLabels((prev) =>
+            prev.includes(label) ? prev.filter((l) => l !== label) : [...prev, label]
         )
     }
 
     const clearFilters = () => {
         setLocalStudyDesc("")
         setLocalAccession("")
-        setSelectedModalities([])
+        setSelectedLabels([])
     }
 
     const hasActiveFilters =
         localStudyDesc.trim() !== "" ||
         localAccession.trim() !== "" ||
-        selectedModalities.length > 0
+        selectedLabels.length > 0
 
     return (
-        <Card className={`h-fit ${!isExpanded ? 'min-h-[80px] flex items-center' : ''}`}>
-            <CardHeader className={`${!isExpanded ? 'py-3 w-full' : 'pb-3'}`}>
+        <Card className={`h-fit ${!isExpanded ? "min-h-[80px] flex items-center" : ""}`}>
+            <CardHeader className={`${!isExpanded ? "py-3 w-full" : "pb-3"}`}>
                 <div className="flex items-center justify-between w-full">
-                    <CardTitle className={`flex items-center gap-2 ${!isExpanded ? 'text-sm' : 'text-base'}`}>
-                        <Filter className={`${!isExpanded ? 'h-4 w-4' : 'h-5 w-5'}`} />
+                    <CardTitle className={`flex items-center gap-2 ${!isExpanded ? "text-sm" : "text-base"}`}>
+                        <Filter className={`${!isExpanded ? "h-4 w-4" : "h-5 w-5"}`} />
                         검색 필터
                     </CardTitle>
                     <Button
@@ -77,18 +91,18 @@ export const PatientSearchFilter: React.FC<PatientSearchFilterProps> = ({ onSear
 
             {isExpanded && (
                 <CardContent className="space-y-4">
-                    {/* 모달리티 필터 */}
+                    {/* 모달리티 필터 (라벨 선택) */}
                     <div className="space-y-2">
                         <label className="text-sm font-medium text-gray-300">모달리티</label>
                         <div className="flex flex-wrap gap-2">
-                            {modalityOptions.map((modality) => (
+                            {modalityLabels.map((label) => (
                                 <Badge
-                                    key={modality}
-                                    variant={selectedModalities.includes(modality) ? "default" : "outline"}
+                                    key={label}
+                                    variant={selectedLabels.includes(label) ? "default" : "outline"}
                                     className="cursor-pointer hover:bg-red-700"
-                                    onClick={() => toggleModality(modality)}
+                                    onClick={() => toggleLabel(label)}
                                 >
-                                    {modality}
+                                    {label}
                                 </Badge>
                             ))}
                         </div>
@@ -136,12 +150,10 @@ export const PatientSearchFilter: React.FC<PatientSearchFilterProps> = ({ onSear
                         )}
                     </div>
 
-                    {/* 활성 필터 요약 */}
+                    {/* 활성 필터 요약 (라벨 표시) */}
                     {hasActiveFilters && (
                         <div className="text-xs text-gray-400 pt-2 border-t border-gray-600">
-                            {selectedModalities.length > 0 && (
-                                <span>{selectedModalities.join(", ")} 모달리티</span>
-                            )}
+                            {selectedLabels.length > 0 && <span>{selectedLabels.join(", ")} 선택</span>}
                         </div>
                     )}
                 </CardContent>

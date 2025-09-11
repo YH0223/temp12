@@ -18,23 +18,21 @@ export interface Patient {
   seriesInstanceUID?: string;
 }
 
-// 의료 영상 모달리티 타입
-export type ModalityType = 
-  | 'CT'      // Computed Tomography
-  | 'MRI'     // Magnetic Resonance Imaging
-  | 'X-Ray'   // X-Ray
-  | 'US'      // Ultrasound
-  | 'PET'     // Positron Emission Tomography
-  | 'SPECT'   // Single Photon Emission Computed Tomography
-  | 'CR'      // Computed Radiography
-  | 'DR'      // Digital Radiography
-  | 'MG'      // Mammography
-  | 'DX'      // Digital X-Ray
-  | 'RF'      // Radio Fluoroscopy
-  | 'XA'      // X-Ray Angiography
-  | 'NM'      // Nuclear Medicine
-  | 'OT';     // Other
-
+// 의료 영상 모달리티 타입 (DICOM 코드 기준)
+export type ModalityType =
+    | 'CT'   // Computed Tomography
+    | 'MR'   // Magnetic Resonance
+    | 'CR'   // Computed Radiography
+    | 'DR'   // Digital Radiography
+    | 'DX'   // Digital X-Ray
+    | 'XA'   // X-Ray Angiography
+    | 'US'   // Ultrasound
+    | 'ES'   // Endoscopy
+    | 'NM'   // Nuclear Medicine
+    | 'PT'   // PET (Positron Emission Tomography)
+    | 'MG'   // Mammography
+    | 'RF'   // Radio Fluoroscopy
+    | 'OT';  // Other
 // 뷰 모드 타입
 export type ViewMode = 'login' | 'signup' | 'main' | 'search' | 'viewer'|'admin' |'user-management';
 
@@ -196,4 +194,66 @@ export interface User {
   email?: string;
   lastLogin?: string;
   isActive: boolean;
+}
+// 회원가입 요청 상태
+export type SignupStatus = 'pending' | 'approved' | 'rejected';
+
+// 회원가입 요청 정보
+export interface SignupRequest {
+    id: string;
+    name: string;
+    username: string;
+    phone: string;
+    position: string; // 직급
+    status: SignupStatus;
+    requestDate: string;
+    approvedDate?: string;
+    rejectedDate?: string;
+    approvedBy?: string; // 승인자 ID
+    rejectedBy?: string; // 거절자 ID
+    rejectionReason?: string; // 거절 사유
+}
+
+// 회원가입 승인/거절 요청
+export interface ApprovalRequest {
+    requestId: string;
+    action: 'approve' | 'reject';
+    reason?: string; // 거절 시 사유
+}
+
+// 회원관리 필터
+export interface UserManagementFilter {
+    status?: SignupStatus;
+    position?: string;
+    searchTerm?: string; // 이름 또는 아이디로 검색
+}
+
+export interface StudySummaryDto {
+    studyKey: number;
+    studyUid: string;
+    studyDate: string;
+    studyTime: string;
+    studyDesc: string;
+    modality: string;
+    bodyPart: string;
+    accessionNum: string;
+    pid: string;
+    pname: string;
+}
+
+export interface PagedResponse<T> {
+    content: T[];
+    totalElements: number;
+    totalPages: number;
+    number: number; // 현재 페이지 번호
+    size: number;   // 페이지 크기
+}
+export interface ReportNoteDto {
+    id?: number
+    studyKey: number
+    findings?: string
+    impression?: string
+    author?: string
+    createdAt?: string
+    updatedAt?: string
 }

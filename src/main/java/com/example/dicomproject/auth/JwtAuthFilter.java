@@ -30,7 +30,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             "/v3/api-docs/**",
             "/swagger-ui/**",
             "/swagger-ui.html",
-            "/api/dicom/query/**"
+            "/api/dicom/query/**",
     };
 
     @Override

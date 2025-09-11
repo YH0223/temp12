@@ -3,31 +3,17 @@
 import React from "react"
 import { Header } from "@/components/layout/Header"
 import { useApp, useAuth } from "@/contexts/AppContext"
-import { PatientSearchFilter } from "@/components/medical/PatientSearchFilter"
-import { PatientSearchResults } from "@/components/medical/PatientSearchResults"
-import { RecentPatients } from "@/components/medical/RecentPatients"
-import type { Patient, ModalityType } from "@/types/medical.types"
+import { PatientSearch } from "@/components/medical/PatientSearch"
+import type { Patient } from "@/types/medical.types"
 
 
 export const MainDashboard: React.FC = () => {
     const { navigateTo, selectPatient } = useApp()
     const { currentUser } = useAuth()
 
-    // 검색 필터 상태
-    const [searchFilters, setSearchFilters] = React.useState({
-        studyDesc: "",
-        accession: "",
-        modalities: [] as ModalityType[]
-    })
-
     // 환자 선택 핸들러
     const handlePatientSelect = (patient: Patient) => {
         selectPatient(patient)
-    }
-
-    // 검색 필터 변경 핸들러
-    const handleSearchFilters = (filters: typeof searchFilters) => {
-        setSearchFilters(filters)
     }
 
     // 표시용 안전 이름
@@ -47,25 +33,10 @@ export const MainDashboard: React.FC = () => {
                         <p className="text-gray-400">의료영상뷰어 대시보드에 오신 것을 환영합니다.</p>
                     </div>
 
-                    {/* 3단 레이아웃 */}
-                    <div className="grid grid-cols-12 gap-4" style={{ height: 'calc(100vh - 200px)' }}>
-                        {/* 왼쪽: 검색 필터 */}
-                        <div className="col-span-2">
-                            <PatientSearchFilter onSearch={handleSearchFilters} />
-                        </div>
-
-                        {/* 가운데: 검색 결과 */}
-                        <div className="col-span-8 h-full">
-                            <PatientSearchResults
-                                searchFilters={searchFilters}
-                                onPatientSelect={handlePatientSelect}
-                            />
-                        </div>
-
-                        {/* 오른쪽: 최근 검사 */}
-                        <div className="col-span-2">
-                            <RecentPatients onPatientSelect={handlePatientSelect} />
-                        </div>
+                    {/* 단일 레이아웃 */}
+                    <div className="h-full" style={{ height: 'calc(100vh - 200px)' }}>
+                        {/* 환자 검색 (필터 포함) */}
+                        <PatientSearch onPatientSelect={handlePatientSelect} />
                     </div>
                 </div>
             </main>

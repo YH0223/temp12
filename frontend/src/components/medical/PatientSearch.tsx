@@ -7,22 +7,44 @@ import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { PatientCard } from "./PatientCard"
+import { PatientHistory } from "./PatientHistory"
+import { ReportComments } from "./ReportComments"
 import { Search, Filter, X, Code } from "lucide-react"
 import type { ModalityType, Patient, StudySummaryDto } from "@/types/medical.types"
 import { useDicomStudySearch } from "@/hooks/useDicomStudySearch"
 
-const modalityOptions: ModalityType[] = ["CT", "MRI", "X-Ray", "US", "PET", "SPECT"]
+// 화면 라벨
+const modalityLabels = ["CT","MRI","X-Ray","Angio","Ultrasound","Endoscopy"] as const;
+type ModalityLabel = typeof modalityLabels[number];
+
+// 라벨 -> 실제 코드(여러 코드 가능)
+const labelToCodes: Record<ModalityLabel, string[]> = {
+    CT: ["CT"],
+    MRI: ["MR"],
+    "X-Ray": ["CR", "DR"],  // 일반 X-ray는 CR/DR 모두
+    Angio: ["XA"],
+    Ultrasound: ["US"],
+    Endoscopy: ["ES"],
+};
+
+// 코드 -> 대표 라벨(초기값 복원용)
+const codeToLabel: Record<string, ModalityLabel> = {
+    CT: "CT",
+    MR: "MRI",
+    CR: "X-Ray",
+    DR: "X-Ray",
+    DX: "X-Ray",
+    XA: "Angio",
+    US: "Ultrasound",
+    ES: "Endoscopy",
+    // 필요 시 NM/PT/MG/RF/OT 매핑 추가
+};
 
 interface PatientSearchProps {
     onPatientSelect?: (patient: Patient) => void
 }
 
 export const PatientSearch: React.FC<PatientSearchProps> = ({ onPatientSelect }) => {
-    console.log("[PatientSearch] render")
-    useEffect(() => {
-        console.log("[PatientSearch] mounted")
-    }, [])
-
     const {
         searchCondition,
         setCondition,
@@ -32,7 +54,7 @@ export const PatientSearch: React.FC<PatientSearchProps> = ({ onPatientSelect })
         error,
         currentPage,
         handlePageChange,
-        refetch, // ← 이걸 명시적으로 호출해야 실제 요청이 나감
+        refetch,
     } = useDicomStudySearch({ debounceTime: 400, initialSize: 5 })
 
     // UI 상태
@@ -40,39 +62,42 @@ export const PatientSearch: React.FC<PatientSearchProps> = ({ onPatientSelect })
     const [localPname, setLocalPname] = useState(searchCondition.pname || "")
     const [localStudyDesc, setLocalStudyDesc] = useState(searchCondition.studyDesc || "")
     const [localAccession, setLocalAccession] = useState(searchCondition.accession || "")
-    const [selectedModalities, setSelectedModalities] = useState<ModalityType[]>(
-        (searchCondition.modality?.split(",").filter(Boolean) as ModalityType[]) || [],
-    )
+    const [selectedLabels, setSelectedLabels] = useState<ModalityLabel[]>([])
     const [isFilterOpen, setIsFilterOpen] = useState(false)
     const [showJsonData, setShowJsonData] = useState(false)
+    const [selectedPatientForHistory, setSelectedPatientForHistory] = useState<StudySummaryDto | null>(null)
+    const [selectedStudyForReport, setSelectedStudyForReport] = useState<StudySummaryDto | null>(null)
 
     // 훅에 조건 반영(디바운스는 훅 내부)
-    useEffect(() => {
-        setCondition("pid", localPid)
-    }, [localPid, setCondition])
-    useEffect(() => {
-        setCondition("pname", localPname)
-    }, [localPname, setCondition])
-    useEffect(() => {
-        setCondition("studyDesc", localStudyDesc)
-    }, [localStudyDesc, setCondition])
-    useEffect(() => {
-        setCondition("accession", localAccession)
-    }, [localAccession, setCondition])
-    useEffect(() => {
-        setModalityCondition(selectedModalities)
-    }, [selectedModalities, setModalityCondition])
+    useEffect(() => { setCondition("pid", localPid) }, [localPid, setCondition])
+    useEffect(() => { setCondition("pname", localPname) }, [localPname, setCondition])
+    useEffect(() => { setCondition("studyDesc", localStudyDesc) }, [localStudyDesc, setCondition])
+    useEffect(() => { setCondition("accession", localAccession) }, [localAccession, setCondition])
 
-    // 검색 강제 트리거
-    const doSearch = () => {
-        console.log("[PatientSearch] refetch()")
-        refetch()
-    }
+    // 초기 라벨 복원: 훅의 코드 CSV → 라벨 배열
+    useEffect(() => {
+        const codes = (searchCondition.modality ?? "")
+            .split(",")
+            .map(s => s.trim().toUpperCase())
+            .filter(Boolean)
+        const labels = Array.from(
+            new Set(codes.map(c => codeToLabel[c]).filter(Boolean))
+        ) as ModalityLabel[]
+        setSelectedLabels(labels)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
 
+    // 라벨 → 코드 변환하여 훅에 전달
+    useEffect(() => {
+        const codes = selectedLabels.flatMap(l => labelToCodes[l] ?? [])
+        const uniqueCodes = Array.from(new Set(codes))
+        setModalityCondition(uniqueCodes as any) // 훅이 코드 배열을 받도록 구현되어 있어야 함
+    }, [selectedLabels, setModalityCondition])
+
+    // 검색 트리거
+    const doSearch = () => refetch()
     const handleEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === "Enter") {
-            doSearch()
-        }
+        if (e.key === "Enter") doSearch()
     }
 
     // Study → Patient 매핑
@@ -95,65 +120,54 @@ export const PatientSearch: React.FC<PatientSearchProps> = ({ onPatientSelect })
         return map[key] ?? "CT"
     }
 
-
-    const toNumber = (v: any): number | undefined => {
-        if (v == null) return undefined;
-        const n = typeof v === 'string' ? Number(v) : v;
-        return Number.isFinite(n) ? n : undefined;
-    };
-
-
-
-// ✔ 매핑 수정
     const createPatientFromStudy = (s: StudySummaryDto): Patient => ({
         studyKey: s.studyKey,
         id: s.studyUid,
-        patientName: s.pname ?? 'Anonymous',           // ← PatientCard가 name을 읽습니다
+        patientName: s.pname ?? "Anonymous",
         patientId: s.pid,
         modality: normalizeModality(s.modality),
-        studyDescription: s.studyDesc ?? '',
+        studyDescription: s.studyDesc ?? "",
         images: [],
         birthDate: undefined,
-        bodyPart: s.bodyPart ?? '',
+        bodyPart: s.bodyPart ?? "",
         studyInstanceUID: s.studyUid,
         seriesInstanceUID: undefined,
-    });
-    const handlePatientSelect = (study: StudySummaryDto ) => {
-        const p = createPatientFromStudy(study);
-        console.log('[selectPatient] will pass', {
-            studyKey: p.studyKey,
-            studyUid: p.studyInstanceUID,
-            name: p.patientName,
-        });
-        onPatientSelect?.(p);
-    };
+    })
 
-    const toggleModality = (modality: ModalityType) => {
-        setSelectedModalities((prev) =>
-            prev.includes(modality) ? prev.filter((m) => m !== modality) : [...prev, modality],
-        )
+    // 카드 상호작용
+    const handlePatientClick = (study: StudySummaryDto) => {
+        setSelectedPatientForHistory(study)
+        setSelectedStudyForReport(study)
     }
+    const handlePatientDoubleClick = (study: StudySummaryDto) => {
+        onPatientSelect?.(createPatientFromStudy(study))
+        setSelectedPatientForHistory(study)
+        setSelectedStudyForReport(study)
+    }
+    const handleHistoryStudySelect = (study: StudySummaryDto) => setSelectedStudyForReport(study)
+
+    // 초기화/활성필터 판정
+    const hasActiveFilters =
+        localPid.trim() !== "" ||
+        localPname.trim() !== "" ||
+        localStudyDesc.trim() !== "" ||
+        localAccession.trim() !== "" ||
+        selectedLabels.length > 0
 
     const clearFilters = () => {
         setLocalPid("")
         setLocalPname("")
         setLocalStudyDesc("")
         setLocalAccession("")
-        setSelectedModalities([])
+        setSelectedLabels([]) // 라벨 초기화
     }
 
-    const hasActiveFilters =
-        localPid.trim() !== "" ||
-        localPname.trim() !== "" ||
-        localStudyDesc.trim() !== "" ||
-        localAccession.trim() !== "" ||
-        selectedModalities.length > 0
-
+    // 페이지 메타
     const totalPages = searchResults?.page?.totalPages ?? 0
     const totalElements = searchResults?.page?.totalElements ?? 0
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-2">
             <Card>
                 <CardHeader>
                     <CardTitle className="flex items-center justify-between">
@@ -162,14 +176,10 @@ export const PatientSearch: React.FC<PatientSearchProps> = ({ onPatientSelect })
                             환자 및 검사 검색
                         </div>
                         <div className="flex items-center gap-2">
-                            {/* 🔎 명시적 검색 버튼 추가 */}
-                            <Button onClick={doSearch} disabled={isLoading}>
-                                검색
-                            </Button>
+                            <Button onClick={doSearch} disabled={isLoading}>검색</Button>
 
                             <Button
-                                variant="outline"
-                                size="sm"
+                                variant="outline" size="sm"
                                 onClick={() => setIsFilterOpen(!isFilterOpen)}
                                 className={isFilterOpen ? "bg-gray-700" : ""}
                             >
@@ -179,8 +189,7 @@ export const PatientSearch: React.FC<PatientSearchProps> = ({ onPatientSelect })
 
                             {searchResults && (
                                 <Button
-                                    variant="outline"
-                                    size="sm"
+                                    variant="outline" size="sm"
                                     onClick={() => setShowJsonData(!showJsonData)}
                                     className={showJsonData ? "bg-gray-700" : ""}
                                 >
@@ -190,7 +199,11 @@ export const PatientSearch: React.FC<PatientSearchProps> = ({ onPatientSelect })
                             )}
 
                             {hasActiveFilters && (
-                                <Button variant="ghost" size="sm" onClick={clearFilters} className="text-red-400 hover:text-red-300">
+                                <Button
+                                    variant="ghost" size="sm"
+                                    onClick={clearFilters}
+                                    className="text-red-400 hover:text-red-300"
+                                >
                                     <X className="h-4 w-4 mr-2" />
                                     초기화
                                 </Button>
@@ -199,7 +212,7 @@ export const PatientSearch: React.FC<PatientSearchProps> = ({ onPatientSelect })
                     </CardTitle>
                 </CardHeader>
 
-                <CardContent className="space-y-4">
+                <CardContent className="space-y-4 p-6">
                     {/* 메인 검색어 (pid/pname 동시 반영) */}
                     <div className="relative">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500" />
@@ -211,7 +224,7 @@ export const PatientSearch: React.FC<PatientSearchProps> = ({ onPatientSelect })
                                 setLocalPname(e.target.value)
                                 setLocalPid(e.target.value)
                             }}
-                            onKeyDown={handleEnter} // ← Enter로도 검색
+                            onKeyDown={handleEnter}
                             className="pl-10"
                         />
                     </div>
@@ -221,14 +234,20 @@ export const PatientSearch: React.FC<PatientSearchProps> = ({ onPatientSelect })
                         <div className="space-y-3 p-4 bg-gray-800 rounded-lg border border-gray-600">
                             <div className="text-sm font-medium text-gray-300">모달리티로 필터링</div>
                             <div className="flex flex-wrap gap-2">
-                                {modalityOptions.map((modality) => (
+                                {modalityLabels.map((label) => (
                                     <Badge
-                                        key={modality}
-                                        variant={selectedModalities.includes(modality) ? "default" : "outline"}
+                                        key={label}
+                                        variant={selectedLabels.includes(label) ? "default" : "outline"}
                                         className="cursor-pointer hover:bg-red-700"
-                                        onClick={() => toggleModality(modality)}
+                                        onClick={() =>
+                                            setSelectedLabels(prev =>
+                                                prev.includes(label)
+                                                    ? prev.filter(l => l !== label)
+                                                    : [...prev, label]
+                                            )
+                                        }
                                     >
-                                        {modality}
+                                        {label}
                                     </Badge>
                                 ))}
                             </div>
@@ -259,7 +278,7 @@ export const PatientSearch: React.FC<PatientSearchProps> = ({ onPatientSelect })
                     {hasActiveFilters && (
                         <div className="text-sm text-gray-400">
                             {totalElements}개의 검색 결과
-                            {selectedModalities.length > 0 && ` (${selectedModalities.join(", ")} 모달리티)`}
+                            {selectedLabels.length > 0 && ` (${selectedLabels.join(", ")} 모달리티)`}
                         </div>
                     )}
                 </CardContent>
@@ -318,12 +337,13 @@ export const PatientSearch: React.FC<PatientSearchProps> = ({ onPatientSelect })
                             </div>
                         ) : (
                             <>
-                                <div className="grid gap-4">
+                                <div className="grid gap-1">
                                     {searchResults?.content.map((study) => (
                                         <PatientCard
                                             key={study.studyKey}
                                             patient={createPatientFromStudy(study)}
-                                            onClick={() => handlePatientSelect(study)}
+                                            onClick={() => handlePatientClick(study)}
+                                            onDoubleClick={() => handlePatientDoubleClick(study)}
                                         />
                                     ))}
                                 </div>
@@ -355,6 +375,19 @@ export const PatientSearch: React.FC<PatientSearchProps> = ({ onPatientSelect })
                         )}
                     </>
                 )}
+            </div>
+
+            {/* 하단 섹션: 과거 검사 이력 + 리포트 */}
+            <div className="grid grid-cols-2 gap-2 mt-2">
+                <div className="h-[450px]">
+                    <PatientHistory
+                        selectedPatient={selectedPatientForHistory}
+                        onStudySelect={handleHistoryStudySelect}
+                    />
+                </div>
+                <div className="h-[450px]">
+                    <ReportComments selectedStudy={selectedStudyForReport} />
+                </div>
             </div>
         </div>
     )

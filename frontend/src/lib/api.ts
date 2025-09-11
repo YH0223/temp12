@@ -1,7 +1,7 @@
 // src/lib/api.ts
 "use client"
 import axios, { type AxiosError, type AxiosRequestConfig } from "axios"
-import type { PagedResponse, StudySummaryDto, AuthResponse } from "@/types/medical.types"
+import type {PagedResponse, StudySummaryDto, AuthResponse, ReportNoteDto} from "@/types/medical.types"
 // (필요 시) 타입 정의
 export interface PendingSignupDto {
     id: number
@@ -15,6 +15,19 @@ export interface Page<T> {
     totalPages: number
     number: number // current page
     size: number
+}
+
+// 타입도 선언
+export interface AuditLog {
+    id: number;
+    username: string;
+    action: string;
+    resourceType: string;
+    resourceId: string;
+    success: boolean;
+    clientIp?: string;
+    userAgent?: string;
+    timestamp: string;
 }
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://210.94.241.38:8080"
 
@@ -209,6 +222,30 @@ class ApiClient {
         });
         return res.data; // 서버의 StudyManifest JSON
     }
+    async getAuditLogs(page = 0, size = 20) {
+        const res = await this.axiosInstance.get<PagedResponse<AuditLog>>("/api/auditreq", {
+            params: { page, size },
+        });
+        return res.data;
+    }
+
+    async getReport(studyKey: number): Promise<ReportNoteDto | null> {
+        try {
+            const res = await this.axiosInstance.get<ReportNoteDto>(`/api/reports/${studyKey}`)
+            return res.data ?? null
+        } catch (e: any) {
+            if (e?.response?.status === 404) return null
+            if (e?.response?.status === 204) return null
+            // 없는 경우 null로 처리, 그 외는 그대로 throw
+            throw e
+        }
+    }
+
+    async upsertReport(studyKey: number, payload: { findings?: string; impression?: string }): Promise<ReportNoteDto> {
+        const res = await this.axiosInstance.put<ReportNoteDto>(`/api/reports/${studyKey}`, payload)
+        return res.data
+    }
+
 }
 
 
