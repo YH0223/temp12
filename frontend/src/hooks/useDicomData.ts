@@ -118,7 +118,7 @@ export function useDicomStudy(studyKey: number) {
 /**
  * 다중 DICOM Study 데이터를 관리하는 Hook
  */
-export function useDicomStudies(studyKeys: string[]) {
+export function useDicomStudies(studyKeys: number[]) {
   const [state, setState] = useState<{
     manifests: Record<string, DicomManifest>;
     isLoading: boolean;
@@ -137,7 +137,7 @@ export function useDicomStudies(studyKeys: string[]) {
 
   const abortControllerRef = useRef<AbortController | null>(null);
 
-  const loadStudies = useCallback(async (keys: string[]) => {
+  const loadStudies = useCallback(async (keys: number[]) => {
     if (keys.length === 0) {
       setState({
         manifests: {},

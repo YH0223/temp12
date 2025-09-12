@@ -6,8 +6,7 @@
 export interface Patient {
   id: string;
   name: string;
-  age: number;
-  gender: 'M' | 'F';
+
   studyDate: string;
   modality: ModalityType;
   studyDescription: string;
@@ -16,6 +15,8 @@ export interface Patient {
   patientId?: string;
   studyInstanceUID?: string;
   seriesInstanceUID?: string;
+  studyKey: number;
+  bodyPart:string;
 }
 
 // 의료 영상 모달리티 타입 (DICOM 코드 기준)
@@ -30,8 +31,9 @@ export type ModalityType =
     | 'ES'   // Endoscopy
     | 'NM'   // Nuclear Medicine
     | 'PT'   // PET (Positron Emission Tomography)
-    | 'MG'   // Mammography
+    | 'XR'   // Mammography
     | 'RF'   // Radio Fluoroscopy
+    | 'MG'
     | 'OT';  // Other
 // 뷰 모드 타입
 export type ViewMode = 'login' | 'signup' | 'main' | 'search' | 'viewer'|'admin' |'user-management';
@@ -243,10 +245,12 @@ export interface StudySummaryDto {
 
 export interface PagedResponse<T> {
     content: T[];
-    totalElements: number;
-    totalPages: number;
-    number: number; // 현재 페이지 번호
-    size: number;   // 페이지 크기
+    page:{
+        totalElements: number;
+        totalPages: number;
+        number: number; // 현재 페이지 번호
+        size: number;   // 페이지 크기
+    }
 }
 export interface ReportNoteDto {
     id?: number
@@ -256,4 +260,10 @@ export interface ReportNoteDto {
     author?: string
     createdAt?: string
     updatedAt?: string
+}
+export interface AuthResponse {
+    accessToken: string
+    refreshToken: string
+    username: string
+    displayName: string
 }

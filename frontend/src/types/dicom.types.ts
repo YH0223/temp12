@@ -4,7 +4,7 @@
 
 // DICOM Study 관련 타입
 export interface DicomStudy {
-  studyKey: string;
+  studyKey: number;
   studyInstanceUID: string;
   patientID: string;
   patientName: string;
@@ -26,6 +26,7 @@ export interface DicomSeries {
   numberOfInstances: number;
   bodyPartExamined?: string;
   viewPosition?: string;
+  instances?: DicomInstance[];
 }
 
 // DICOM Instance (이미지) 관련 타입

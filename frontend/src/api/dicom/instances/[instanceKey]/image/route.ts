@@ -5,99 +5,10 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 
-// Mock DICOM 이미지 데이터 (실제로는 DICOM 파일에서 이미지 추출)
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ instanceKey: string }> }
-) {
-  try {
-    const { instanceKey } = await params;
-
-    if (!instanceKey) {
-      return NextResponse.json(
-        { error: 'instanceKey가 필요합니다.' },
-        { status: 400 }
-      );
-    }
-
-    // Mock 이미지 생성 (실제로는 DICOM 파일에서 픽셀 데이터 추출)
-    const imageBuffer = await generateMockDicomImage(instanceKey);
-
-    return new NextResponse(imageBuffer, {
-      status: 200,
-      headers: {
-        'Content-Type': 'image/png',
-        'Cache-Control': 'public, max-age=3600', // 1시간 캐시
-        'Content-Length': imageBuffer.length.toString(),
-      },
-    });
-
-  } catch (error) {
-    console.error('DICOM 이미지 API 오류:', error);
-    return NextResponse.json(
-      { error: '이미지를 생성할 수 없습니다.' },
-      { status: 500 }
-    );
-  }
-}
-
 /**
  * Mock DICOM 이미지 생성 함수
  * 실제 환경에서는 DICOM 파일의 픽셀 데이터를 파싱하여 이미지로 변환
  */
-async function generateMockDicomImage(instanceKey: string): Promise<Buffer> {
-  // Canvas를 사용하여 Mock 의료 이미지 생성
-  const { createCanvas } = await import('canvas');
-  const canvas = createCanvas(512, 512);
-  const ctx = canvas.getContext('2d');
-
-  // 배경 (검은색)
-  ctx.fillStyle = '#000000';
-  ctx.fillRect(0, 0, 512, 512);
-
-  // instanceKey에 따라 다른 패턴 생성
-  const instanceNumber = parseInt(instanceKey.split('-').pop() || '1');
-  
-  // 그라데이션 배경
-  const gradient = ctx.createRadialGradient(256, 256, 0, 256, 256, 200);
-  gradient.addColorStop(0, '#404040');
-  gradient.addColorStop(1, '#101010');
-  ctx.fillStyle = gradient;
-  ctx.fillRect(50, 50, 412, 412);
-
-  // 의료 이미지 스타일의 원형 구조물 (예: CT 스캔)
-  if (instanceKey.includes('001-001')) {
-    // CT 흉부 시뮬레이션
-    drawChestCT(ctx, instanceNumber);
-  } else if (instanceKey.includes('001-002')) {
-    // CT 코로날 시뮬레이션  
-    drawCoronalCT(ctx, instanceNumber);
-  } else if (instanceKey.includes('002-001')) {
-    // MRI T1 시뮬레이션
-    drawMRI_T1(ctx, instanceNumber);
-  } else if (instanceKey.includes('002-002')) {
-    // MRI T2 시뮬레이션
-    drawMRI_T2(ctx, instanceNumber);
-  } else if (instanceKey.includes('002-003')) {
-    // MRI FLAIR 시뮬레이션
-    drawMRI_FLAIR(ctx, instanceNumber);
-  } else {
-    // 기본 패턴
-    drawDefaultPattern(ctx, instanceNumber);
-  }
-
-  // 노이즈 추가 (의료 이미지 특성)
-  addMedicalNoise(ctx, 512, 512);
-
-  // 이미지 정보 텍스트
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = '12px Arial';
-  ctx.fillText(`Instance: ${instanceNumber}`, 10, 25);
-  ctx.fillText(`Slice: ${instanceNumber * 5}mm`, 10, 45);
-
-  return canvas.toBuffer('image/png');
-}
-
 function drawChestCT(ctx: CanvasRenderingContext2D, sliceNumber: number) {
   const centerX = 256;
   const centerY = 256;

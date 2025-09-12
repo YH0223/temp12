@@ -125,7 +125,7 @@ export default function MedicalViewer() {
         setSelectedPatient(null)
         setSearchTerm("")
     }
-
+/*
     useEffect(() => {
         async function initCornerstone() {
             // cornerstone이 아직 로드되지 않았다면 동적으로 import
@@ -184,7 +184,7 @@ export default function MedicalViewer() {
             initCornerstone();
         }
     }, [viewMode, selectedPatient, selectedImageIndex]);
-
+*/
     const rotateLeft = async () => {
         setRotation((prev) => prev - 90);
         if (viewerRef.current) {

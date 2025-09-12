@@ -25,9 +25,9 @@ export const PatientHistory: React.FC<PatientHistoryProps> = ({ selectedPatient,
     const size = 10 // 이력은 보통 적으니 10개 정도
 
     const studies = data?.content ?? []
-    const current = data?.number ?? 0
-    const totalPages = data?.totalPages ?? 0
-    const totalElements = data?.totalElements ?? 0
+    const current = data?.page?.number ?? 0
+    const totalPages = data?.page?.totalPages ?? 0
+    const totalElements = data?.page?.totalElements ?? 0
 
     // 날짜/시간 포맷
     const formatDate = (dateStr?: string) => {
@@ -70,7 +70,7 @@ export const PatientHistory: React.FC<PatientHistoryProps> = ({ selectedPatient,
         try {
             const res = await apiClient.searchDicomStudies({ pid }, nextPage, size)
             setData(res)
-            setPage(res.number ?? nextPage)
+            setPage(res.page?.number ?? nextPage)
         } catch (e: any) {
             setError(e?.message ?? "페이지 이동 중 오류가 발생했습니다.")
         } finally {

@@ -32,10 +32,10 @@ export const AdminPage: React.FC = () => {
     const [loading, setLoading] = useState(false)
 
     // 항상 서버 응답 기준으로 현재/전체 계산
-    const current = data?.number ?? 0            // 0-based (Spring Page)
-    const size = data?.size ?? 20
-    const totalPages = data?.totalPages ?? 0
-    const totalElements = data?.totalElements ?? 0
+    const current = data?.page?.number ?? 0            // 0-based (Spring Page)
+    const size = data?.page?.size ?? 20
+    const totalPages = data?.page?.totalPages ?? 0
+    const totalElements = data?.page?.totalElements ?? 0
     const logs = data?.content ?? []
 
     const load = async (p: number) => {

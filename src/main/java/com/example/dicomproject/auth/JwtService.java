@@ -66,9 +66,17 @@ public class JwtService {
     public long getAccessExpiresInSec(String token) {
         return Duration.ofMinutes(accessExpMin).toSeconds();
     }
+    public long getRefreshExpiresInSec(String token) {
+        return Duration.ofMinutes(accessExpMin).toSeconds();
+    }
     public String getJti(String token) { return parse(token).getBody().getId(); }
 
     private Jws<Claims> parse(String token) {
         return Jwts.parserBuilder().setSigningKey(key).build().parseClaimsJws(token);
+    }
+    public long getExpiresInSec(String token) {
+        var claims = Jwts.parserBuilder().setSigningKey(key).build()
+                .parseClaimsJws(token).getBody();
+        return Math.max(0, (claims.getExpiration().getTime() - System.currentTimeMillis()) / 1000);
     }
 }

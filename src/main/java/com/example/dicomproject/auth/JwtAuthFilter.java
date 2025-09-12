@@ -24,7 +24,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
     // 필터를 아예 타지 않을 공개 경로들 (permitAll 과 일치)
     private static final String[] PUBLIC_PATTERNS = new String[] {
-            "/api/auth/**",
+            "/api/auth/login",
+            "/api/auth/register",
+            "/api/auth/refresh",
+            "/api/auth/signup",
             "/api/dicom/instances/**",   // DICOM 파일 스트리밍
             "/api/dicom/studies/**",     // 매니페스트/조회가 공개라면 포함
             "/v3/api-docs/**",
@@ -50,6 +53,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             HttpServletRequest request,
             HttpServletResponse response,
             FilterChain chain
+
     ) throws ServletException, IOException {
 
         // 공개 경로/OPTIONS는 shouldNotFilter 로 이미 우회됨

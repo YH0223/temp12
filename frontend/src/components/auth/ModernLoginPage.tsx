@@ -185,31 +185,6 @@ export default function ModernLoginPage() {
                         </CardContent>
                     </Card>
 
-                    {/* 데모 계정 카드 */}
-                    <Card className="border-gray-600">
-                        <CardHeader>
-                            <CardTitle className="text-lg">데모 계정</CardTitle>
-                            <CardDescription>
-                                테스트를 위한 계정들입니다
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="grid grid-cols-1 gap-2">
-                                {demoAccounts.map((account, index) => (
-                                    <Button
-                                        key={index}
-                                        variant="outline"
-                                        onClick={() => setDemoAccount(account)}
-                                        className="justify-between"
-                                        disabled={isLoading}
-                                    >
-                                        <span>{account.username}</span>
-                                        <Badge variant="secondary">{account.role}</Badge>
-                                    </Button>
-                                ))}
-                            </div>
-                        </CardContent>
-                    </Card>
                 </div>
             </div>
 

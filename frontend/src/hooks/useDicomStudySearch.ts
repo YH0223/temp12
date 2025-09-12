@@ -42,79 +42,78 @@ export const useDicomStudySearch = (options?: DicomSearchOptions) => {
         return ok
     }, [])
 
-    // ✅ force 플래그 추가로 refetch 시 가드 우회
-    const fetchSearchResults = useCallback(
-        async (condition: StudySearchCondition, page: number, size: number) => {
-            console.debug("[Hook] fetchSearchResults called", { condition, page, size })
 
-            if (!hasValidSearchCondition(condition)) {
-                console.debug("[Hook] guard: empty condition → skip request")
-                setSearchResults(null)
-                return
+        // ✅ force 플래그 추가로 refetch 시 가드 우회
+        const fetchSearchResults = useCallback(
+            async (condition: StudySearchCondition, page: number, size: number) => {
+                console.debug("[Hook] fetchSearchResults called", { condition, page, size })
+
+
+                setIsLoading(true)
+                setError(null)
+                try {
+                    const data = await apiClient.searchDicomStudies(condition, page, size)
+                    console.debug("[Hook] data received", data)
+                    setSearchResults(data)
+                } catch (err) {
+                    console.error("[Hook] fetch error", err)
+                    setError("DICOM 스터디 검색 결과를 불러오는 데 실패했습니다.")
+                } finally {
+                    setIsLoading(false)
+                }
+            },
+            [hasValidSearchCondition],
+        )
+
+        useEffect(() => {
+            console.debug("[Hook] effect fired", {
+                searchCondition,
+                currentPage,
+                pageSize,
+                triggerSearch,
+            })
+
+            const handler = setTimeout(() => {
+                if (triggerSearch === 0 && !hasValidSearchCondition(searchCondition)) {
+                    console.debug("[Hook] effect guard: no trigger & empty condition → skip")
+                    setSearchResults(null)
+                    return
+                }
+                fetchSearchResults(searchCondition, currentPage, pageSize)
+            }, debounceTime)
+
+            return () => {
+                clearTimeout(handler)
             }
+        }, [searchCondition, currentPage, pageSize, debounceTime, fetchSearchResults, hasValidSearchCondition, triggerSearch])
 
-            setIsLoading(true)
-            setError(null)
-            try {
-                const data = await apiClient.searchDicomStudies(condition, page, size)
-                console.debug("[Hook] data received", data)
-                setSearchResults(data)
-            } catch (err) {
-                console.error("[Hook] fetch error", err)
-                setError("DICOM 스터디 검색 결과를 불러오는 데 실패했습니다.")
-            } finally {
-                setIsLoading(false)
-            }
-        },
-        [hasValidSearchCondition],
-    )
+        const setCondition = useCallback((key: keyof StudySearchCondition, value: string | undefined) => {
+            setSearchCondition((prev) => {
+                const next = { ...prev, [key]: value ? value : undefined }
+                setCurrentPage(0)
+                return next
+            })
+        }, [])
 
-    useEffect(() => {
-        console.debug("[Hook] effect fired", {
-            searchCondition,
-            currentPage,
-            pageSize,
-            triggerSearch,
-        })
+        const setModalityCondition = useCallback(
+            (modalities: ModalityType[]) => {
+                setCondition("modality", modalities.length > 0 ? modalities.join(",") : undefined)
+            },
+            [setCondition],
+        )
 
-        const handler = setTimeout(() => {
-            if (triggerSearch === 0 && !hasValidSearchCondition(searchCondition)) {
-                console.debug("[Hook] effect guard: no trigger & empty condition → skip")
-                setSearchResults(null)
-                return
-            }
-            fetchSearchResults(searchCondition, currentPage, pageSize)
-        }, debounceTime)
+        const handlePageChange = useCallback((newPage: number) => {
+            setCurrentPage(newPage)
+        }, [])
 
-        return () => {
-            clearTimeout(handler)
-        }
-    }, [searchCondition, currentPage, pageSize, debounceTime, fetchSearchResults, hasValidSearchCondition, triggerSearch])
-
-    const setCondition = useCallback((key: keyof StudySearchCondition, value: string | undefined) => {
-        setSearchCondition((prev) => {
-            const next = { ...prev, [key]: value ? value : undefined }
+        const refetch = useCallback(() => {
+            console.debug("[Hook] refetch CALLED")
+            setTriggerSearch((prev) => prev + 1)
             setCurrentPage(0)
-            return next
-        })
-    }, [])
+        }, [])
 
-    const setModalityCondition = useCallback(
-        (modalities: ModalityType[]) => {
-            setCondition("modality", modalities.length > 0 ? modalities.join(",") : undefined)
-        },
-        [setCondition],
-    )
 
-    const handlePageChange = useCallback((newPage: number) => {
-        setCurrentPage(newPage)
-    }, [])
 
-    const refetch = useCallback(() => {
-        console.debug("[Hook] refetch CALLED")
-        setTriggerSearch((prev) => prev + 1)
-        setCurrentPage(0)
-    }, [])
 
     return {
         searchCondition,
@@ -126,8 +125,8 @@ export const useDicomStudySearch = (options?: DicomSearchOptions) => {
         currentPage,
         pageSize,
         handlePageChange,
-        totalPages: searchResults?.totalPages || 0,
-        totalElements: searchResults?.totalElements || 0,
+        totalPages: searchResults?.page?.totalPages || 0,
+        totalElements: searchResults?.page?.totalElements || 0,
         refetch,
     }
 }

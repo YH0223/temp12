@@ -52,7 +52,7 @@ public class SecurityConfig {
 
         cfg.setAllowedMethods(List.of("GET","POST","PUT","DELETE","PATCH","OPTIONS"));
         cfg.setAllowedHeaders(List.of("*"));
-
+        cfg.setExposedHeaders(List.of("X-Access-Exp","X-Refresh-Exp"));
         // 브라우저에서 읽게 할 응답 헤더(필요시)
         cfg.setExposedHeaders(List.of("Authorization","Location","Content-Disposition"));
 
@@ -78,7 +78,12 @@ public class SecurityConfig {
                 .cors(c -> c.configurationSource(corsConfigurationSource))
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.POST,"/api/auth/**").permitAll()
+                        // ✅ 공개 엔드포인트만 permitAll
+                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/signup", "/api/auth/refresh").permitAll()
+
+                        // ⛔ 아래 엔드포인트는 인증 필요 (permitAll 제거)
+                        .requestMatchers("/api/auth/profile", "/api/auth/password", "/api/auth/me", "/api/auth/deactivate").authenticated()
+
                         .requestMatchers(HttpMethod.GET, "/api/dicom/instances/**","/api/dicom/studies/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/dicom/query/**").permitAll()
                         .requestMatchers("/api/admin/**").permitAll()

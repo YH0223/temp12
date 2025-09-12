@@ -5,7 +5,7 @@ import { useState, useEffect } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Clock, User } from "lucide-react"
-import type { Patient, StudySummaryDto } from "@/types/medical.types"
+import type {ModalityType, Patient, StudySummaryDto} from "@/types/medical.types"
 import { useDicomStudySearch } from "@/hooks/useDicomStudySearch"
 
 interface RecentPatientsProps {
@@ -49,19 +49,31 @@ export const RecentPatients: React.FC<RecentPatientsProps> = ({ onPatientSelect 
         }
         return map[key] ?? "CT"
     }
-
+    function normalizeCode(input?: string): ModalityType {
+        const k = (input ?? "").trim().toUpperCase();
+        // 흔한 별칭/라벨 → 코드로 통일
+        if (k === "MRI") return "MR";
+        if (k === "X-RAY" || k === "XR") return "DX"; // 화면은 X-Ray로 보이지만 내부 대표 코드는 DX로 통일
+        // 이미 코드면 그대로, 모르는 값은 CT로 폴백
+        const possible: ModalityType[] = ["CT","MR","CR","DR","DX","XA","US","ES","NM","PT","MG","RF","OT"];
+        return (possible as readonly string[]).includes(k) ? (k as ModalityType) : "CT";
+    }
     const createPatientFromStudy = (s: StudySummaryDto): Patient => ({
         studyKey: s.studyKey,
         id: s.studyUid,
-        patientName: s.pname ?? 'Anonymous',
+        name: s.pname ?? "Anonymous",
         patientId: s.pid,
-        modality: normalizeModality(s.modality) as any,
-        studyDescription: s.studyDesc ?? '',
+        modality: normalizeCode(s.modality),      // ✅ 단일 ModalityType
+        // (선택) 원시 코드 배열이 필요하면 추가 필드로
+        // modalityCodes: toCodesFromModality(s.modality),
+        studyDescription: s.studyDesc ?? "",
         images: [],
         birthDate: undefined,
-        bodyPart: s.bodyPart ?? '',
+        bodyPart: s.bodyPart ?? "",
         studyInstanceUID: s.studyUid,
         seriesInstanceUID: undefined,
+        studyDate:s.studyDate ?? "",
+
     })
 
     const formatDate = (dateStr: string, timeStr?: string) => {

@@ -17,11 +17,11 @@ import { useDicomStudySearch } from "@/hooks/useDicomStudySearch"
 const modalityLabels = ["CT","MRI","X-Ray","Angio","Ultrasound","Endoscopy"] as const;
 type ModalityLabel = typeof modalityLabels[number];
 
-// 라벨 -> 실제 코드(여러 코드 가능)
-const labelToCodes: Record<ModalityLabel, string[]> = {
+// 라벨 → 코드[]
+const labelToCodes: Record<ModalityLabel, ModalityType[]> = {
     CT: ["CT"],
     MRI: ["MR"],
-    "X-Ray": ["CR", "DR"],  // 일반 X-ray는 CR/DR 모두
+    "X-Ray": ["CR", "DR", "DX", "MG"], // MG 추가
     Angio: ["XA"],
     Ultrasound: ["US"],
     Endoscopy: ["ES"],
@@ -100,38 +100,33 @@ export const PatientSearch: React.FC<PatientSearchProps> = ({ onPatientSelect })
         if (e.key === "Enter") doSearch()
     }
 
-    // Study → Patient 매핑
-    const normalizeModality = (m?: string): ModalityType => {
-        const key = (m ?? "").toUpperCase()
-        const map: Record<string, ModalityType> = {
-            CT: "CT",
-            MR: "MRI",
-            MRI: "MRI",
-            CR: "X-Ray",
-            DX: "X-Ray",
-            XR: "X-Ray",
-            "X-RAY": "X-Ray",
-            US: "US",
-            PT: "PET",
-            PET: "PET",
-            NM: "SPECT",
-            SPECT: "SPECT",
-        }
-        return map[key] ?? "CT"
-    }
 
+    function normalizeCode(input?: string): ModalityType {
+        const k = (input ?? "").trim().toUpperCase();
+        // 흔한 별칭/라벨 → 코드로 통일
+        if (k === "MRI") return "MR";
+        if (k === "X-RAY" || k === "XR") return "DX"; // 화면은 X-Ray로 보이지만 내부 대표 코드는 DX로 통일
+        // 이미 코드면 그대로, 모르는 값은 CT로 폴백
+        const possible: ModalityType[] = ["CT","MR","CR","DR","DX","XA","US","ES","NM","PT","MG","RF","OT"];
+        return (possible as readonly string[]).includes(k) ? (k as ModalityType) : "CT";
+    }
+// PatientSearch.tsx
     const createPatientFromStudy = (s: StudySummaryDto): Patient => ({
         studyKey: s.studyKey,
         id: s.studyUid,
-        patientName: s.pname ?? "Anonymous",
+        name: s.pname ?? "Anonymous",
         patientId: s.pid,
-        modality: normalizeModality(s.modality),
+        modality: normalizeCode(s.modality),      // ✅ 단일 ModalityType
+        // (선택) 원시 코드 배열이 필요하면 추가 필드로
+        // modalityCodes: toCodesFromModality(s.modality),
         studyDescription: s.studyDesc ?? "",
         images: [],
         birthDate: undefined,
         bodyPart: s.bodyPart ?? "",
         studyInstanceUID: s.studyUid,
         seriesInstanceUID: undefined,
+        studyDate:s.studyDate ?? "",
+
     })
 
     // 카드 상호작용

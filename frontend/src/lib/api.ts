@@ -35,6 +35,7 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://210.94.241.38:80
 declare module "axios" {
     export interface AxiosRequestConfig {
         _retry?: boolean
+        _skipAuthFlow?: boolean
     }
 }
 
@@ -52,9 +53,11 @@ class ApiClient {
         this.axiosInstance.interceptors.request.use((config) => {
             const token = typeof window !== "undefined" ? localStorage.getItem("accessToken") : null
             if (token) {
-                config.headers = config.headers || {}
-                ;(config.headers as Record<string, string>).Authorization = `Bearer ${token}`
+                config.headers = config.headers || {};
+                (config.headers as any).Authorization = `Bearer ${token}`
             }
+
+
             return config
         })
 
@@ -97,7 +100,7 @@ class ApiClient {
                 if (!retry.ok) throw new Error(`HTTP error! status: ${retry.status}`)
                 return retry.json()
             } else {
-                await this.logout()
+                this.clearLocal()
                 throw new Error("Authentication failed")
             }
         }
@@ -156,13 +159,17 @@ class ApiClient {
                 await this.request("/api/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken }) })
             }
         } catch { /* ignore */ }
-        finally {
-            localStorage.removeItem("accessToken")
-            localStorage.removeItem("refreshToken")
-            localStorage.removeItem("username")
-            localStorage.removeItem("displayName")
-        }
+        this.clearLocal()
     }
+
+    // 로컬 정리 전용
+    private clearLocal() {
+        localStorage.removeItem("accessToken")
+        localStorage.removeItem("refreshToken")
+        localStorage.removeItem("username")
+        localStorage.removeItem("displayName")
+    }
+
 
     isAuthenticated() { return !!(typeof window !== "undefined" && localStorage.getItem("accessToken")) }
     getUser() {
@@ -244,6 +251,28 @@ class ApiClient {
     async upsertReport(studyKey: number, payload: { findings?: string; impression?: string }): Promise<ReportNoteDto> {
         const res = await this.axiosInstance.put<ReportNoteDto>(`/api/reports/${studyKey}`, payload)
         return res.data
+    }
+
+    // 회원정보 수정 (현재 비밀번호 필요)
+    async updateProfile(payload: { displayName?: string;currentPassword: string }) {
+        const res = await this.axiosInstance.put("/api/auth/profile", payload);
+        // 서버가 갱신된 표시 이름을 돌려주면 localStorage 반영
+        if (res?.data?.displayName) {
+            localStorage.setItem("displayName", res.data.displayName);
+        }
+        return res.data;
+    }
+
+// 비밀번호 변경
+    async changePassword(payload: { currentPassword: string; newPassword: string }) {
+        const res = await this.axiosInstance.put("/api/auth/password", payload);
+        return res.data;
+    }
+
+// 회원 탈퇴
+    async deleteAccount(payload: { currentPassword: string }) {
+        const res = await this.axiosInstance.post("/api/auth/deactivate",  payload );
+        return res.data;
     }
 
 }

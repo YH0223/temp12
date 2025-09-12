@@ -41,7 +41,6 @@ export const APP_CONFIG = {
   // 네비게이션 메뉴
   navigation: [
     { key: 'home', label: '홈', path: '/main' },
-    { key: 'search', label: '환자 검색', path: '/search' },
     { key: 'settings', label: '설정', path: '/settings' },
   ],
 

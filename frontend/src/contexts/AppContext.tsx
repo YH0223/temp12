@@ -38,23 +38,6 @@ function isTokenExpired(token?: string | null): boolean {
     return payload.exp <= nowSec;
 }
 
-function roleFromClaims(roles?: string[] | string): "admin" | "doctor" | "user" {
-    const arr = Array.isArray(roles) ? roles : roles ? [roles] : [];
-    if (arr.includes("ROLE_ADMIN")) return "admin";
-    if (arr.includes("ROLE_DOCTOR")) return "doctor";
-    return "user";
-}
-
-function permissionsFromRole(role: User["role"]): User["permissions"] {
-    switch (role) {
-        case "admin":
-            return ["VIEW", "EDIT", "DELETE", "ADMIN"];
-        case "doctor":
-            return ["VIEW", "EDIT"];
-        default:
-            return ["VIEW"];
-    }
-}
 
 // ---- 상태 정의 ----
 interface AppState {
@@ -64,7 +47,7 @@ interface AppState {
     viewMode: ViewMode;
     previousViewMode: ViewMode | null;
 
-    selectedPatient: Patient ;
+    selectedPatient: Patient |null;
     patients: Patient[]; // 서버 검색으로 대체 예정이지만, 타입 호환을 위해 유지
     searchTerm: string;
     filteredPatients: Patient[]; // (서버 검색 사용 시 빈 배열 유지)
@@ -172,6 +155,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             id: username,
             username,
             name: displayName,
+            isActive: false,
         };
         dispatch({ type: "LOGIN_SUCCESS", payload: user });
     }, []);
@@ -187,7 +171,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             const uname = res.username || payload?.sub || username;
             const dname = res.displayName || payload?.name || uname;
 
-            const user: User = { id: uname, username: uname, name: dname };
+            const user: User = { id: uname, username: uname, name: dname, isActive: false,};
             dispatch({ type: "LOGIN_SUCCESS", payload: user });
             return true;
         } catch {

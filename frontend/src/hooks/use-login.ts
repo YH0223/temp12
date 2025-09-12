@@ -3,7 +3,7 @@
 
 import { useState, useCallback } from "react"
 import { apiClient } from "@/lib/api"
-import type { AuthResponse } from "@/lib/api"
+import type { AuthResponse } from "@/types/medical.types"
 
 export function useLogin() {
     const [username, setUsername] = useState("")

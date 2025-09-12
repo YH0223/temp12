@@ -1,3 +1,6 @@
+/*
+*
+
 "use client"
 
 import React, { useState } from 'react'
@@ -120,7 +123,7 @@ export const PatientSearchResults: React.FC<PatientSearchResultsProps> = ({
 
     return (
         <div className="space-y-4 h-full flex flex-col">
-            {/* 환자명/ID 검색 */}
+
             <Card>
                 <CardHeader className="pb-3">
                     <CardTitle className="flex items-center gap-2 text-lg">
@@ -151,9 +154,9 @@ export const PatientSearchResults: React.FC<PatientSearchResultsProps> = ({
                 </CardContent>
             </Card>
 
-            {/* 검색 결과 영역 */}
+
             <div className="flex-1 overflow-y-auto space-y-4">
-                {/* 로딩 상태 */}
+
                 {isLoading && (
                     <div className="text-center py-12 text-gray-400">
                         <Search className="h-12 w-12 text-gray-600 mx-auto mb-4 animate-bounce" />
@@ -162,7 +165,7 @@ export const PatientSearchResults: React.FC<PatientSearchResultsProps> = ({
                     </div>
                 )}
 
-                {/* 오류 상태 */}
+
                 {error && (
                     <div className="text-center py-12">
                         <X className="h-12 w-12 text-red-600 mx-auto mb-4" />
@@ -171,7 +174,7 @@ export const PatientSearchResults: React.FC<PatientSearchResultsProps> = ({
                     </div>
                 )}
 
-                {/* 결과 없음 */}
+
                 {!isLoading && !error && (
                     <>
                         {(!searchResults || totalElements === 0) && !hasActiveFilters ? (
@@ -188,7 +191,7 @@ export const PatientSearchResults: React.FC<PatientSearchResultsProps> = ({
                             </div>
                         ) : (
                             <>
-                                {/* 결과 요약 */}
+
                                 <div className="text-sm text-gray-400 mb-4">
                                     총 {totalElements}개의 검색 결과
                                     {searchFilters.modalities.length > 0 &&
@@ -196,7 +199,7 @@ export const PatientSearchResults: React.FC<PatientSearchResultsProps> = ({
                                     }
                                 </div>
 
-                                {/* 검색 결과 */}
+
                                 <div className="space-y-4">
                                     {searchResults?.content.map((study) => (
                                         <PatientCard
@@ -207,7 +210,7 @@ export const PatientSearchResults: React.FC<PatientSearchResultsProps> = ({
                                     ))}
                                 </div>
 
-                                {/* 페이지네이션 */}
+
                                 {totalPages > 1 && (
                                     <div className="flex justify-center items-center mt-6 space-x-2">
                                         <Button
@@ -239,3 +242,5 @@ export const PatientSearchResults: React.FC<PatientSearchResultsProps> = ({
         </div>
     )
 }
+*
+*/

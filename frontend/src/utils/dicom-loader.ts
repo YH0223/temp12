@@ -12,7 +12,7 @@ const DEFAULT_TIMEOUT = 30000; // 30초
  * DICOM Study Manifest 조회
  */
 export async function loadDicomManifest(
-  studyKey: string,
+  studyKey: number,
   options: {
     timeout?: number;
     onProgress?: (progress: number) => void;
@@ -81,10 +81,10 @@ export async function loadDicomManifest(
  * 다중 Study Manifest 조회
  */
 export async function loadMultipleDicomManifests(
-  studyKeys: string[],
+  studyKeys: number[],
   options: {
     timeout?: number;
-    onProgress?: (studyKey: string, progress: number, totalProgress: number) => void;
+    onProgress?: (studyKey: number, progress: number, totalProgress: number) => void;
   } = {}
 ): Promise<Record<string, DicomManifest>> {
   const { timeout = DEFAULT_TIMEOUT, onProgress } = options;

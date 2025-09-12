@@ -182,7 +182,10 @@ export const useDicomViewer = () => {
         scale: state.zoomLevel / 100,
         rotation: state.rotation,
         translation: state.pan,
-        voi: state.windowLevel,
+        voi:{
+            windowWidth:state.windowLevel.width,
+            windowCenter:state.windowLevel.center
+        },
         invert: state.invert,
       };
       

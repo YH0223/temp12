@@ -12,7 +12,10 @@ import com.example.dicomproject.userrepo.repository.UserRepository;
 import com.example.dicomproject.auth.JwtService;
 import com.example.dicomproject.auth.TokenStore;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -21,7 +24,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.Set;
-
+@Slf4j
 @RestController
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
@@ -84,7 +87,7 @@ public class AuthController {
         String access  = jwt.generateAccessToken(user.getUsername(), claims);
         String refresh = jwt.generateRefreshToken(user.getUsername());
 
-        // 기존 리프레시 제거 후 저장
+        // refresh 저장
         refreshTokenRepository.deleteByUser(user);
         RefreshToken rt = new RefreshToken();
         rt.setUser(user);
@@ -92,13 +95,18 @@ public class AuthController {
         rt.setExpiresAt(LocalDateTime.now().plusDays(14));
         refreshTokenRepository.save(rt);
 
-        // expiresInSec: 토큰 남은 만료 (JwtService 시그니처에 맞춰 호출)
-        long expiresInSec = jwt.getAccessExpiresInSec(access); // ← 또는 jwt.getAccessExpiresInSec(access)
+        long accessExpSec = jwt.getExpiresInSec(access);
+        long refreshExpSec = jwt.getExpiresInSec(refresh); // JwtService 에 추가 구현 필요
 
-        return ResponseEntity.ok(new AuthResponse(
-                access, refresh, "Bearer", expiresInSec,
+        AuthResponse body = new AuthResponse(
+                access, refresh, "Bearer", accessExpSec,
                 user.getUsername(), user.getDisplayName()
-        ));
+        );
+
+        return ResponseEntity.ok()
+                .header("X-Access-Token-Expires-In", String.valueOf(accessExpSec))
+                .header("X-Refresh-Token-Expires-In", String.valueOf(refreshExpSec))
+                .body(body);
     }
 
     // 리프레시 → 새 액세스(+선택: 새 리프레시)
@@ -153,5 +161,169 @@ public class AuthController {
         tokenStore.blacklist(jti, Duration.ofSeconds(Math.max(0, secondsLeft)));
 
         return ResponseEntity.ok(Map.of("message", "logout ok"));
+    }
+
+    @PostMapping("/deactivate")
+    @Transactional(transactionManager = "mariaTx")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<?> deactivate(
+            Authentication authentication,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestBody DeactivateRequest req
+    ) {
+
+        String username = authentication.getName();
+        var user = userRepository.findByUsername(username).orElse(null);
+        if (user == null) {
+            return ResponseEntity.status(404).body(Map.of("error", "not_found"));
+        }
+        // 👉 여기서 로그 추가
+        log.debug("[DEACT] reached, principal={}", authentication.getName());
+        log.debug("[DEACT] req.currentPassword null? {}", req.currentPassword() == null);
+        log.debug("[DEACT] req.currentPassword null? {}", req.currentPassword());
+        log.debug("[DEACT] direct bcr $2A test = {}",
+                passwordEncoder.matches("aa34567", "$2a$10$v.kPgz9E6i8U.o4qM/weweFRUCbzNVB1qcABvkeTiYb1hxs9smmU.")
+        );
+
+        if (req.currentPassword() == null
+                || !passwordEncoder.matches(req.currentPassword(), user.getPasswordHash())) {
+
+            return ResponseEntity.status(400).body(Map.of("error", "invalid_password"));
+        }
+
+        // 1) enabled=false
+        user.setEnabled(false);
+        userRepository.save(user);
+
+        // 2) 모든 refresh 삭제
+        refreshTokenRepository.deleteByUser(user);
+
+        // 3) 현재 access 블랙리스트
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            String access = authHeader.substring(7);
+            try {
+                String jti = jwt.getJti(access);
+                long secondsLeft = jwt.getAccessExpiresInSec(access);
+                if (jti != null) {
+                    tokenStore.blacklist(jti, Duration.ofSeconds(Math.max(0, secondsLeft)));
+                }
+            } catch (Exception ignored) {}
+        }
+
+        return ResponseEntity.ok(Map.of("message", "account deactivated"));
+    }
+
+
+    @PutMapping("/profile")
+    @PreAuthorize("isAuthenticated()")
+    @Transactional(transactionManager = "mariaTx")
+    public ResponseEntity<?> updateProfile(
+            Authentication auth,
+            @RequestBody UpdateProfileRequest req
+    ) {
+        // 입력 검증
+        if (req == null || (req.displayName() == null && (req.currentPassword() == null || req.currentPassword().isBlank()))) {
+            return ResponseEntity.badRequest().body(Map.of("error", "bad_request"));
+        }
+
+        String username = auth.getName();
+        var user = userRepository.findByUsername(username).orElse(null);
+        if (user == null || !user.isEnabled()) {
+            return ResponseEntity.status(404).body(Map.of("error", "not_found"));
+        }
+
+        // 현재 비밀번호 일치 확인
+        if (req.currentPassword() == null || !passwordEncoder.matches(req.currentPassword(), user.getPasswordHash())) {
+            return ResponseEntity.status(400).body(Map.of("error", "invalid_password"));
+        }
+
+        // displayName 변경 (null/빈 문자열이면 변경 안 함)
+        if (req.displayName() != null) {
+            String trimmed = req.displayName().trim();
+            if (!trimmed.isEmpty() && !trimmed.equals(user.getDisplayName())) {
+                user.setDisplayName(trimmed);
+                userRepository.save(user);
+            }
+        }
+
+        // 프론트는 displayName만 사용하므로 그만 반환
+        return ResponseEntity.ok(Map.of(
+                "username", user.getUsername(),
+                "displayName", user.getDisplayName()
+        ));
+    }
+
+
+    // 비밀번호 변경 - 현재 비밀번호 + 새 비밀번호
+    @PutMapping("/password")
+    @PreAuthorize("isAuthenticated()")
+    @Transactional(transactionManager = "mariaTx")
+    public ResponseEntity<?> changePassword(
+            Authentication auth,
+            @RequestBody ChangePasswordRequest req
+    ) {
+        // 입력 검증
+        if (req == null || req.currentPassword() == null || req.newPassword() == null) {
+            return ResponseEntity.badRequest().body(Map.of("error", "bad_request"));
+        }
+
+        String username = auth.getName();
+        var user = userRepository.findByUsername(username).orElse(null);
+        if (user == null || !user.isEnabled()) {
+            return ResponseEntity.status(404).body(Map.of("error", "not_found"));
+        }
+
+        // 현재 비밀번호 확인
+        if (!passwordEncoder.matches(req.currentPassword(), user.getPasswordHash())) {
+            return ResponseEntity.status(400).body(Map.of("error", "invalid_password"));
+        }
+
+        // 새 비밀번호 검증 (길이/동일 여부 등 간단 검증)
+        String newPw = req.newPassword().trim();
+        if (newPw.length() < 6) {
+            return ResponseEntity.status(400).body(Map.of("error", "weak_password"));
+        }
+        if (passwordEncoder.matches(newPw, user.getPasswordHash())) {
+            // 현재와 동일하면 변경 의미 없음
+            return ResponseEntity.status(400).body(Map.of("error", "same_password"));
+        }
+
+        // 비밀번호 변경
+        user.setPasswordHash(passwordEncoder.encode(newPw));
+        userRepository.save(user);
+
+        // 보안상: 기존 refresh 토큰 무효화 (강제 재로그인 유도)
+        refreshTokenRepository.deleteByUser(user);
+
+        // 선택: 현재 access 토큰 즉시 무효화하려면 Authorization 헤더의 JTI를 블랙리스트 처리하면 됩니다.
+        //      (프론트가 즉시 재로그인 UX를 갖췄다면 아래 주석 해제)
+    /*
+    @RequestHeader(value = "Authorization", required = false) String authHeader
+    if (authHeader != null && authHeader.startsWith("Bearer ")) {
+        String access = authHeader.substring(7);
+        try {
+            String jti = jwt.getJti(access);
+            long secondsLeft = jwt.getAccessExpiresInSec(access);
+            if (jti != null) {
+                tokenStore.blacklist(jti, Duration.ofSeconds(Math.max(0, secondsLeft)));
+            }
+        } catch (Exception ignored) {}
+    }
+    */
+
+        return ResponseEntity.ok(Map.of("message", "password_changed"));
+    }
+
+    @GetMapping("/me")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<?> me(Authentication authentication) {
+        String username = authentication.getName();
+        var u = userRepository.findByUsername(username).orElse(null);
+        if (u == null) return ResponseEntity.status(404).body(Map.of("error", "not_found"));
+        return ResponseEntity.ok(Map.of(
+                "username", u.getUsername(),
+                "displayName", u.getDisplayName(),
+                "enabled", u.isEnabled()
+        ));
     }
 }
